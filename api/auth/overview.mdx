@@ -17,7 +17,7 @@ sequenceDiagram
     participant Browser
 
     CLI->>CLI: Generate PKCE code_verifier & code_challenge
-    CLI->>API: POST /v1/auth/start (email, code_challenge, callback_url)
+    CLI->>API: POST /v1/auth/slack/start (email, code_challenge, callback_url)
     API->>API: Create OAuth session
     API->>CLI: Return authorize_url & state
     CLI->>Browser: Open authorize_url
@@ -39,7 +39,7 @@ sequenceDiagram
 
 ### 1. Start OAuth Flow
 
-The CLI generates a PKCE code verifier and challenge, then calls [POST /v1/auth/start](/api/auth/start-flow) with:
+The CLI generates a PKCE code verifier and challenge, then calls [POST /v1/auth/slack/start](/api/auth/start-flow) with:
 - User's email address
 - PKCE code challenge (SHA-256 hash of code verifier)
 - CLI callback URL (localhost listener)

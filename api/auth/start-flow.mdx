@@ -1,6 +1,6 @@
 ---
 title: Start Authentication Flow
-api: POST /v1/auth/start
+api: POST /v1/auth/slack/start
 description: Initiate Slack OAuth 2.0 authentication with PKCE
 ---
 
@@ -9,10 +9,8 @@ Starts the Slack OAuth 2.0 authentication flow with PKCE protection. This endpoi
 ## Endpoint
 
 ```
-POST /v1/auth/start
+POST /v1/auth/slack/start
 ```
-
-Alias: `POST /v1/auth/slack/start` (both routes are supported)
 
 ## Rate Limits
 
@@ -68,7 +66,7 @@ Excessive requests will result in `429 Too Many Requests` responses. Implement e
 
 <CodeGroup>
 ```bash cURL
-curl -X POST https://api.rs-tunnel.example.com/v1/auth/start \
+curl -X POST https://api.rs-tunnel.example.com/v1/auth/slack/start \
   -H "Content-Type: application/json" \
   -d '{
     "email": "alice@example.com",
@@ -89,7 +87,7 @@ interface AuthStartResponse {
   state: string;
 }
 
-const response = await fetch('https://api.rs-tunnel.example.com/v1/auth/start', {
+const response = await fetch('https://api.rs-tunnel.example.com/v1/auth/slack/start', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
@@ -107,7 +105,7 @@ console.log('Open in browser:', data.authorizeUrl);
 import requests
 
 response = requests.post(
-    'https://api.rs-tunnel.example.com/v1/auth/start',
+    'https://api.rs-tunnel.example.com/v1/auth/slack/start',
     json={
         'email': 'alice@example.com',
         'codeChallenge': 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',

@@ -85,7 +85,8 @@
               "api/auth/overview",
               "api/auth/start-flow",
               "api/auth/token-exchange",
-              "api/auth/refresh-token"
+              "api/auth/refresh-token",
+              "api/auth/logout"
             ]
           },
           {
