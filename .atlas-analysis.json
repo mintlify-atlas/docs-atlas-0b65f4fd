@@ -1,0 +1,126 @@
+{
+  "projectType": "infrastructure",
+  "projectName": "rs-tunnel",
+  "projectDescription": "Self-hostable Cloudflare tunnel platform with CLI, API, and automated lifecycle management",
+  "theme": "aspen",
+  "primaryColor": "#cb0404",
+  "lightColor": "#f3d2d2",
+  "darkColor": "#e37b84",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "introduction",
+              "architecture",
+              "how-it-works"
+            ]
+          },
+          {
+            "group": "Deployment",
+            "pages": [
+              "deployment/prerequisites",
+              "deployment/environment-variables",
+              "deployment/docker-setup",
+              "deployment/database-migration"
+            ]
+          },
+          {
+            "group": "CLI Usage",
+            "pages": [
+              "cli/installation",
+              "cli/authentication",
+              "cli/creating-tunnels",
+              "cli/managing-tunnels",
+              "cli/configuration",
+              "cli/troubleshooting"
+            ]
+          },
+          {
+            "group": "Operations",
+            "pages": [
+              "operations/monitoring",
+              "operations/cleanup-workers",
+              "operations/quota-management",
+              "operations/security"
+            ]
+          },
+          {
+            "group": "Development",
+            "pages": [
+              "development/local-setup",
+              "development/monorepo-structure",
+              "development/testing",
+              "development/contributing"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Authentication",
+            "pages": [
+              "api/auth/overview",
+              "api/auth/start-flow",
+              "api/auth/token-exchange",
+              "api/auth/refresh-token"
+            ]
+          },
+          {
+            "group": "Tunnels",
+            "pages": [
+              "api/tunnels/create",
+              "api/tunnels/list",
+              "api/tunnels/heartbeat",
+              "api/tunnels/delete"
+            ]
+          },
+          {
+            "group": "Telemetry",
+            "pages": [
+              "api/telemetry/ingest",
+              "api/telemetry/live",
+              "api/telemetry/metrics",
+              "api/telemetry/request-logs"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Self-hostable ngrok alternative using Cloudflare tunnels",
+    "CLI with login, up, list, stop, logout, and doctor commands",
+    "Slack OAuth authentication with email domain restrictions",
+    "Automated tunnel and DNS lifecycle management",
+    "Real-time heartbeat monitoring and stale tunnel cleanup",
+    "Per-user quota enforcement (max 5 active tunnels)",
+    "ngrok-style terminal dashboard with live metrics",
+    "Fastify API with Postgres and Drizzle ORM"
+  ],
+  "publicApiSurface": [
+    "POST /v1/auth/start - Initiate Slack OAuth flow",
+    "GET /v1/auth/slack/callback - OAuth callback handler",
+    "POST /v1/auth/exchange - Exchange login code for tokens",
+    "POST /v1/auth/refresh - Refresh access token",
+    "POST /v1/tunnels - Create tunnel",
+    "GET /v1/tunnels - List user tunnels",
+    "POST /v1/tunnels/:id/heartbeat - Send heartbeat",
+    "DELETE /v1/tunnels/:id - Stop tunnel",
+    "POST /v1/telemetry/:tunnelId/ingest - Ingest metrics",
+    "GET /v1/telemetry/:tunnelId/live - Get live telemetry",
+    "GET /v1/telemetry/:tunnelId/metrics - Get metrics history",
+    "GET /v1/telemetry/:tunnelId/requests - Get request logs",
+    "rs-tunnel login - Authenticate with Slack",
+    "rs-tunnel up - Create and start tunnel",
+    "rs-tunnel list - List active tunnels",
+    "rs-tunnel stop - Stop tunnel",
+    "rs-tunnel logout - Clear credentials",
+    "rs-tunnel doctor - Diagnose issues"
+  ]
+}
