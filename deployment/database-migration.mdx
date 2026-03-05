@@ -1,0 +1,542 @@
+---
+title: 'Database Migration'
+description: 'Set up and manage the PostgreSQL schema using Drizzle ORM'
+icon: 'database'
+---
+
+rs-tunnel uses [Drizzle ORM](https://orm.drizzle.team/) for database schema management and migrations.
+
+## Migration System Overview
+
+Drizzle provides a type-safe, SQL-first migration system:
+
+- **Schema definition**: TypeScript schema in `apps/api/src/db/schema.ts`
+- **Migration files**: SQL files in `apps/api/drizzle/`
+- **Migration runner**: Node.js script in `apps/api/src/db/migrate.ts`
+- **Metadata**: JSON journal in `apps/api/drizzle/meta/`
+
+<Info>
+  Migrations are **idempotent** and safe to run multiple times. Drizzle tracks applied migrations automatically.
+</Info>
+
+## Database Schema Structure
+
+The rs-tunnel database consists of 9 tables:
+
+### Core Tables
+
+<CardGroup cols={2}>
+  <Card title="users" icon="user">
+    User accounts from Slack OAuth.
+    
+    **Key fields:**
+    - `id` (UUID primary key)
+    - `email` (unique)
+    - `slack_user_id`
+    - `slack_team_id`
+    - `status` (active/inactive)
+  </Card>
+  
+  <Card title="tunnels" icon="arrow-right-arrow-left">
+    Tunnel lifecycle and configuration.
+    
+    **Key fields:**
+    - `id` (UUID)
+    - `user_id` (foreign key)
+    - `slug` (tunnel subdomain)
+    - `hostname` (full domain)
+    - `cf_tunnel_id` (Cloudflare tunnel ID)
+    - `cf_dns_record_id` (DNS record ID)
+    - `status` (creating/active/stopped)
+  </Card>
+  
+  <Card title="tunnel_leases" icon="clock">
+    Heartbeat-based tunnel leases.
+    
+    **Key fields:**
+    - `tunnel_id` (foreign key, unique)
+    - `last_heartbeat_at`
+    - `expires_at`
+  </Card>
+  
+  <Card title="oauth_sessions" icon="key">
+    OAuth flow state tracking.
+    
+    **Key fields:**
+    - `state` (OAuth state parameter)
+    - `code_challenge` (PKCE challenge)
+    - `login_code` (6-digit code)
+    - `status` (pending/authorized/consumed)
+  </Card>
+</CardGroup>
+
+### Authentication Tables
+
+- **`refresh_tokens`**: Long-lived refresh tokens (30 days default)
+- **`audit_logs`**: User action audit trail
+
+### Metrics Tables
+
+- **`tunnel_live_metrics`**: Real-time tunnel metrics (ttl, opn, latency, etc.)
+- **`tunnel_metrics`**: Historical metrics snapshots
+- **`tunnel_requests`**: HTTP request logs (method, path, status, duration)
+
+### Cleanup Tables
+
+- **`cleanup_jobs`**: Background cleanup tasks for stale tunnels
+
+<CodeGroup>
+```typescript Schema Overview (schema.ts:16-242)
+import { pgTable, uuid, varchar, timestamp, integer, text, boolean, bigint, jsonb } from 'drizzle-orm/pg-core';
+
+export const users = pgTable('users', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  email: varchar('email', { length: 255 }).notNull().unique(),
+  slackUserId: varchar('slack_user_id', { length: 255 }).notNull(),
+  slackTeamId: varchar('slack_team_id', { length: 255 }).notNull(),
+  status: varchar('status', { length: 32 }).notNull().default('active'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const tunnels = pgTable('tunnels', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  slug: varchar('slug', { length: 32 }).notNull(),
+  hostname: varchar('hostname', { length: 255 }).notNull(),
+  requestedPort: integer('requested_port').notNull(),
+  cfTunnelId: varchar('cf_tunnel_id', { length: 255 }),
+  cfDnsRecordId: varchar('cf_dns_record_id', { length: 255 }),
+  status: varchar('status', { length: 32 }).notNull().default('creating'),
+  lastError: text('last_error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  stoppedAt: timestamp('stopped_at', { withTimezone: true }),
+});
+
+export const tunnelLeases = pgTable('tunnel_leases', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  tunnelId: uuid('tunnel_id').notNull().references(() => tunnels.id, { onDelete: 'cascade' }),
+  lastHeartbeatAt: timestamp('last_heartbeat_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+});
+
+// ... other tables (refresh_tokens, oauth_sessions, metrics, etc.)
+```
+</CodeGroup>
+
+## Running Migrations
+
+### Prerequisites
+
+1. PostgreSQL is running and accessible
+2. `DATABASE_URL` environment variable is set
+3. Database exists (created automatically by PostgreSQL Docker container)
+
+### Run Migrations
+
+<Steps>
+  <Step title="Start PostgreSQL">
+    ```bash
+    docker compose up -d postgres
+    ```
+    
+    Wait for database to be ready:
+    ```bash
+    docker compose exec postgres pg_isready -U postgres
+    ```
+  </Step>
+
+  <Step title="Set DATABASE_URL">
+    Ensure `.env` contains:
+    ```bash
+    DATABASE_URL=postgres://postgres:postgres@localhost:23432/rs_tunnel
+    ```
+    
+    <Note>
+      Use port **23432** when connecting from host machine (Docker exposes it on this port).
+    </Note>
+  </Step>
+
+  <Step title="Run migration command">
+    ```bash
+    pnpm --filter @ripeseed/api db:migrate
+    ```
+    
+    Expected output:
+    ```
+    Migrations applied
+    ```
+  </Step>
+
+  <Step title="Verify schema">
+    Connect to database:
+    ```bash
+    docker compose exec postgres psql -U postgres rs_tunnel
+    ```
+    
+    List tables:
+    ```sql
+    \dt
+    ```
+    
+    You should see all 9 tables:
+    ```
+                 List of relations
+     Schema |        Name         | Type  |  Owner   
+    --------+---------------------+-------+----------
+     public | audit_logs          | table | postgres
+     public | cleanup_jobs        | table | postgres
+     public | oauth_sessions      | table | postgres
+     public | refresh_tokens      | table | postgres
+     public | tunnel_leases       | table | postgres
+     public | tunnel_live_metrics | table | postgres
+     public | tunnel_metrics      | table | postgres
+     public | tunnel_requests     | table | postgres
+     public | tunnels             | table | postgres
+     public | users               | table | postgres
+    ```
+  </Step>
+</Steps>
+
+## Migration Files
+
+All migration SQL files are in `apps/api/drizzle/`:
+
+<CodeGroup>
+```sql 0000_initial.sql (Partial)
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+CREATE TABLE IF NOT EXISTS users (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email varchar(255) NOT NULL UNIQUE,
+  slack_user_id varchar(255) NOT NULL,
+  slack_team_id varchar(255) NOT NULL,
+  status varchar(32) NOT NULL DEFAULT 'active',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS tunnels (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  slug varchar(32) NOT NULL,
+  hostname varchar(255) NOT NULL,
+  requested_port integer NOT NULL,
+  cf_tunnel_id varchar(255),
+  cf_dns_record_id varchar(255),
+  status varchar(32) NOT NULL DEFAULT 'creating',
+  last_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  stopped_at timestamptz
+);
+
+-- Unique index: only one active tunnel per hostname
+CREATE UNIQUE INDEX IF NOT EXISTS tunnels_hostname_idx 
+  ON tunnels(hostname) 
+  WHERE status != 'stopped';
+
+-- ... more tables and indexes
+```
+
+```sql 0001_allow_slug_reuse.sql
+-- Migration to allow slug reuse after tunnels are stopped
+DROP INDEX IF EXISTS tunnels_slug_idx;
+CREATE UNIQUE INDEX IF NOT EXISTS tunnels_hostname_idx 
+  ON tunnels(hostname) 
+  WHERE status != 'stopped';
+```
+
+```sql 0002_telemetry.sql
+-- Add telemetry and metrics tables
+CREATE TABLE IF NOT EXISTS tunnel_live_metrics (
+  tunnel_id uuid NOT NULL PRIMARY KEY REFERENCES tunnels(id) ON DELETE CASCADE,
+  received_at timestamptz NOT NULL DEFAULT now(),
+  region varchar(16),
+  ttl integer NOT NULL,
+  opn integer NOT NULL,
+  rt1_ms integer,
+  rt5_ms integer,
+  p50_ms integer,
+  p90_ms integer,
+  requests integer NOT NULL,
+  errors integer NOT NULL,
+  bytes bigint NOT NULL
+);
+
+-- ... tunnel_metrics, tunnel_requests tables
+```
+</CodeGroup>
+
+## Migration Runner
+
+The migration script is in `apps/api/src/db/migrate.ts:1-20`:
+
+```typescript migrate.ts
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { db, pool } from './client.js';
+
+async function run(): Promise<void> {
+  const dirname = path.dirname(fileURLToPath(import.meta.url));
+  const migrationsFolder = path.resolve(dirname, '../../drizzle');
+  await migrate(db, { migrationsFolder });
+  await pool.end();
+  console.log('Migrations applied');
+}
+
+run().catch(async (error) => {
+  console.error('Migration failed', error);
+  await pool.end();
+  process.exit(1);
+});
+```
+
+**How it works:**
+1. Resolves migration folder path: `apps/api/drizzle/`
+2. Calls `migrate()` from Drizzle ORM
+3. Drizzle reads `drizzle/meta/_journal.json` to determine which migrations to apply
+4. Executes unapplied SQL files in order
+5. Updates migration tracking table
+6. Closes database connection
+
+<Info>
+  Drizzle creates a `__drizzle_migrations` table to track which migrations have been applied.
+</Info>
+
+## Generating New Migrations
+
+When you modify `schema.ts`, generate a new migration:
+
+<Steps>
+  <Step title="Update schema">
+    Edit `apps/api/src/db/schema.ts` with your changes.
+  </Step>
+
+  <Step title="Generate migration">
+    ```bash
+    pnpm --filter @ripeseed/api db:generate
+    ```
+    
+    This creates a new SQL file in `apps/api/drizzle/`.
+  </Step>
+
+  <Step title="Review migration">
+    Inspect the generated SQL to ensure it matches your intent.
+  </Step>
+
+  <Step title="Apply migration">
+    ```bash
+    pnpm --filter @ripeseed/api db:migrate
+    ```
+  </Step>
+</Steps>
+
+<Warning>
+  Always review generated migrations before applying them to production. Drizzle may not handle all schema changes perfectly (e.g., renaming columns).
+</Warning>
+
+## Database Indexes
+
+rs-tunnel uses several indexes for query performance:
+
+### Unique Indexes
+
+- **`tunnels_hostname_idx`**: Ensures only one active tunnel per hostname (partial index: `WHERE status != 'stopped'`)
+- **`oauth_sessions_state_idx`**: Fast OAuth state lookup
+- **`oauth_sessions_login_code_idx`**: Fast login code validation
+- **`refresh_tokens_token_hash_idx`**: Fast refresh token validation
+- **`tunnel_leases_tunnel_id_idx`**: One lease per tunnel
+
+### Performance Indexes
+
+- **`tunnels_user_status_idx`**: User's active tunnels lookup (schema.ts:88)
+- **`tunnels_slug_status_idx`**: Slug availability checks (schema.ts:89)
+- **`tunnel_leases_expires_at_idx`**: Expired lease cleanup (schema.ts:105)
+- **`tunnel_live_metrics_received_at_idx`**: Recent metrics queries (schema.ts:129)
+- **`tunnel_metrics_tunnel_captured_at_idx`**: Historical metrics (schema.ts:152)
+- **`tunnel_requests_tunnel_ingested_at_idx`**: Request log queries (schema.ts:174)
+
+## Foreign Key Relationships
+
+```mermaid
+graph TD
+    users[users] -->|user_id| tunnels[tunnels]
+    users -->|user_id| refresh_tokens[refresh_tokens]
+    users -->|user_id| oauth_sessions[oauth_sessions]
+    users -->|user_id| audit_logs[audit_logs]
+    tunnels -->|tunnel_id| tunnel_leases[tunnel_leases]
+    tunnels -->|tunnel_id| tunnel_live_metrics[tunnel_live_metrics]
+    tunnels -->|tunnel_id| tunnel_metrics[tunnel_metrics]
+    tunnels -->|tunnel_id| tunnel_requests[tunnel_requests]
+    tunnels -->|tunnel_id| cleanup_jobs[cleanup_jobs]
+```
+
+**Cascade delete rules:**
+- Deleting a **user** cascades to:
+  - `refresh_tokens`
+  - `tunnels` (and all child tables)
+- Deleting a **tunnel** cascades to:
+  - `tunnel_leases`
+  - `tunnel_live_metrics`
+  - `tunnel_metrics`
+  - `tunnel_requests`
+  - `cleanup_jobs`
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Error: Can't find meta/_journal.json">
+    **Cause:** Migration metadata is missing.
+    
+    **Solution:**
+    1. Verify `apps/api/drizzle/meta/_journal.json` exists in the repository
+    2. If missing, regenerate migrations:
+       ```bash
+       pnpm --filter @ripeseed/api db:generate
+       ```
+    3. This file should be committed to version control
+  </Accordion>
+  
+  <Accordion title="Error: client password must be a string">
+    **Cause:** `DATABASE_URL` is not set or invalid.
+    
+    **Solution:**
+    1. Check `.env` file exists and is loaded
+    2. Verify format: `postgres://user:password@host:port/database`
+    3. Run migration from API directory:
+       ```bash
+       cd apps/api
+       pnpm db:migrate
+       ```
+  </Accordion>
+  
+  <Accordion title="Error: database 'rs_tunnel' does not exist">
+    **Cause:** Database not created.
+    
+    **Solution:**
+    Create the database manually:
+    ```bash
+    docker compose exec postgres psql -U postgres -c "CREATE DATABASE rs_tunnel;"
+    ```
+    
+    Or use the Docker environment variable `POSTGRES_DB=rs_tunnel` (already set in docker-compose.yml).
+  </Accordion>
+  
+  <Accordion title="Migration hangs or times out">
+    **Cause:** Database not ready or network issue.
+    
+    **Solution:**
+    1. Check PostgreSQL is running:
+       ```bash
+       docker compose ps postgres
+       ```
+    2. Test connection:
+       ```bash
+       docker compose exec postgres pg_isready -U postgres
+       ```
+    3. Check PostgreSQL logs:
+       ```bash
+       docker compose logs postgres
+       ```
+  </Accordion>
+  
+  <Accordion title="Error: relation 'users' already exists">
+    **Cause:** Migration already applied, or manual schema creation.
+    
+    **Solution:**
+    This is usually safe to ignore. Migrations use `CREATE TABLE IF NOT EXISTS`.
+    
+    If you need to start fresh:
+    ```bash
+    # WARNING: Deletes all data
+    docker compose down -v
+    docker compose up -d postgres
+    pnpm --filter @ripeseed/api db:migrate
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Schema Validation
+
+Drizzle provides type-safe schema validation at runtime. The schema is defined in TypeScript and enforced by Zod in the API routes.
+
+**Example validation from `env.ts:16-52`:**
+
+```typescript
+import { z } from 'zod';
+
+const envSchema = z.object({
+  DATABASE_URL: z.string().min(1),
+  PORT: z.coerce.number().int().positive().default(8080),
+  // ... other validations
+});
+
+export const env = envSchema.parse(process.env);
+```
+
+This ensures configuration errors are caught at startup, not during runtime.
+
+## Production Best Practices
+
+<Warning>
+  **Never run migrations automatically in production.** Always review and test migrations in staging first.
+</Warning>
+
+### Migration Checklist
+
+1. **Test in local environment**
+   ```bash
+   pnpm --filter @ripeseed/api db:migrate
+   ```
+
+2. **Backup production database**
+   ```bash
+   pg_dump -Fc $DATABASE_URL > backup_$(date +%Y%m%d_%H%M%S).dump
+   ```
+
+3. **Apply to staging**
+   ```bash
+   DATABASE_URL=$STAGING_DB_URL pnpm --filter @ripeseed/api db:migrate
+   ```
+
+4. **Test application functionality**
+   - Verify API starts successfully
+   - Test user authentication
+   - Create/stop test tunnels
+
+5. **Apply to production during maintenance window**
+   ```bash
+   DATABASE_URL=$PROD_DB_URL pnpm --filter @ripeseed/api db:migrate
+   ```
+
+6. **Monitor application logs**
+   ```bash
+   docker compose logs -f api
+   ```
+
+### Rollback Strategy
+
+Drizzle doesn't have built-in rollback. For safety:
+
+1. **Always backup before migrations**
+2. **Write reversible migrations** when possible
+3. **Test rollback in staging:**
+   ```bash
+   # Restore from backup
+   pg_restore -d $DATABASE_URL backup.dump
+   ```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Prerequisites" icon="list-check" href="/deployment/prerequisites">
+    System requirements and account setup
+  </Card>
+  <Card title="Environment Variables" icon="gear" href="/deployment/environment-variables">
+    Complete configuration reference
+  </Card>
+</CardGroup>

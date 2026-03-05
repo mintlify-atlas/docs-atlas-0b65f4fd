@@ -1,0 +1,74 @@
+---
+title: Installation
+description: Install rs-tunnel CLI and verify your setup
+---
+
+## Package Managers
+
+Install rs-tunnel globally using your preferred package manager:
+
+<CodeGroup>
+```bash npm
+npm install -g @ripeseed/rs-tunnel
+```
+
+```bash yarn
+yarn global add @ripeseed/rs-tunnel
+```
+
+```bash pnpm
+pnpm add -g @ripeseed/rs-tunnel
+```
+</CodeGroup>
+
+## System Requirements
+
+<CardGroup cols={2}>
+  <Card title="Node.js 20+" icon="node-js">
+    Required for running the CLI
+  </Card>
+  <Card title="Supported Platforms" icon="computer">
+    macOS, Linux, Windows
+  </Card>
+</CardGroup>
+
+<Note>
+The CLI will automatically download and install `cloudflared` on first tunnel creation if not already present.
+</Note>
+
+## Verify Installation
+
+After installation, verify that rs-tunnel is available:
+
+```bash
+rs-tunnel --version
+```
+
+This should output the installed version number:
+
+```
+0.1.2
+```
+
+## Configuration Directory
+
+On first run, rs-tunnel creates a configuration directory at `~/.rs-tunnel/` to store:
+
+- Session credentials (encrypted)
+- API domain configuration
+- Downloaded binaries (cloudflared)
+
+<Info>
+The configuration directory is created with secure permissions (`0700`) and credentials are encrypted at rest.
+</Info>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/cli/authentication">
+    Log in with Slack OAuth
+  </Card>
+  <Card title="Create Your First Tunnel" icon="arrow-right" href="/cli/creating-tunnels">
+    Start exposing local services
+  </Card>
+</CardGroup>

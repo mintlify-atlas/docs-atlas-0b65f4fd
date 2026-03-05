@@ -1,0 +1,209 @@
+---
+title: Local Development Setup
+description: Get rs-tunnel running locally for development
+icon: laptop-code
+---
+
+## Prerequisites
+
+Before you begin, ensure you have the following installed:
+
+- **Node.js 20+** - Runtime environment
+- **pnpm 10** - Package manager
+- **Docker** - For running local Postgres
+- **Slack app credentials** - For OAuth authentication
+- **Cloudflare account** - With API token for tunnel + DNS permissions
+
+## Quick Start
+
+Follow these steps to get rs-tunnel running on your local machine:
+
+<Steps>
+  <Step title="Install dependencies">
+    Install all workspace dependencies using pnpm:
+    
+    ```bash
+    pnpm install
+    ```
+    
+    This installs dependencies for all packages in the monorepo.
+  </Step>
+
+  <Step title="Start Postgres">
+    Start the local Postgres database using Docker Compose:
+    
+    ```bash
+    docker compose up -d postgres
+    ```
+    
+    This starts Postgres on port `23432` (mapped from container port 5432).
+  </Step>
+
+  <Step title="Configure environment variables">
+    Create a `.env` file in the repository root or in `apps/api/.env`:
+    
+    ```bash
+    # Shared
+    API_BASE_URL=http://localhost:8080
+
+    # API
+    DATABASE_URL=postgres://postgres:postgres@localhost:23432/rs_tunnel
+    PORT=8080
+    JWT_SECRET=your-jwt-secret-here
+    REFRESH_TOKEN_SECRET=your-refresh-secret-here
+    SLACK_CLIENT_ID=your-slack-client-id
+    SLACK_CLIENT_SECRET=your-slack-client-secret
+    SLACK_REDIRECT_URI=http://localhost:8080/v1/auth/slack/callback
+    ALLOWED_EMAIL_DOMAIN=@example.com
+    ALLOWED_SLACK_TEAM_ID=T00000000
+    CLOUDFLARE_ACCOUNT_ID=your-account-id
+    CLOUDFLARE_ZONE_ID=your-zone-id
+    CLOUDFLARE_API_TOKEN=your-api-token
+    CLOUDFLARE_BASE_DOMAIN=tunnel.example.com
+    ```
+    
+    <Info>
+      See `.env.example` in the repository root for a complete list of available configuration options.
+    </Info>
+  </Step>
+
+  <Step title="Run database migrations">
+    Apply database migrations to set up the schema:
+    
+    ```bash
+    pnpm --filter @ripeseed/api db:migrate
+    ```
+  </Step>
+
+  <Step title="Start the API server">
+    Start the API in development mode with hot reload:
+    
+    ```bash
+    pnpm --filter @ripeseed/api dev
+    ```
+    
+    The API will be available at `http://localhost:8080`.
+  </Step>
+</Steps>
+
+## Running the CLI Locally
+
+To test CLI commands against your local API:
+
+<CodeGroup>
+```bash Set API URL
+export RS_TUNNEL_API_URL=http://localhost:8080
+```
+
+```bash Run doctor command
+pnpm --filter @ripeseed/rs-tunnel exec tsx src/index.ts doctor
+```
+
+```bash Login
+pnpm --filter @ripeseed/rs-tunnel exec tsx src/index.ts login --email you@example.com
+```
+
+```bash Start tunnel
+pnpm --filter @ripeseed/rs-tunnel exec tsx src/index.ts up --port 3000 --url my-app
+```
+</CodeGroup>
+
+<Note>
+  The CLI accepts a `--domain` flag to override the API URL per command. This setting is persisted to `~/.rs-tunnel/config.json` for future runs.
+</Note>
+
+## Turbo Monorepo Commands
+
+The project uses Turborepo for efficient task orchestration. Run commands from the repository root:
+
+### Development Mode
+
+```bash
+# Run all apps in parallel dev mode
+pnpm dev
+
+# Run specific package in dev mode
+pnpm --filter @ripeseed/api dev
+pnpm --filter @ripeseed/rs-tunnel dev
+```
+
+### Quality Checks
+
+```bash
+# Run all checks
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+
+# Run checks for specific package
+pnpm --filter @ripeseed/api lint
+pnpm --filter @ripeseed/api test
+```
+
+<Warning>
+  Always run all quality checks before pushing code. These same checks run in CI and must pass.
+</Warning>
+
+## Common Issues
+
+<AccordionGroup>
+  <Accordion title="Cannot find module '@ripeseed/shared'">
+    The shared package must be built before dependent packages can use it.
+    
+    ```bash
+    pnpm --filter @ripeseed/shared build
+    ```
+    
+    The turbo dependency graph ensures `typecheck` depends on `^build`, so this should happen automatically.
+  </Accordion>
+
+  <Accordion title="Can't find meta/_journal.json during migrate">
+    Ensure the Drizzle migration metadata exists:
+    
+    ```bash
+    ls apps/api/drizzle/meta/_journal.json
+    ```
+    
+    If missing, you may need to regenerate migrations.
+  </Accordion>
+
+  <Accordion title="client password must be a string">
+    Your `DATABASE_URL` is not properly configured or loaded.
+    
+    - Verify `.env` exists in repo root or `apps/api/.env`
+    - Check that `DATABASE_URL` is complete and properly formatted
+    - Ensure Docker Postgres is running on the correct port (23432)
+  </Accordion>
+
+  <Accordion title="CLI tests fail with listen EPERM">
+    The `apps/cli/src/lib/local-proxy.test.ts` test suite requires permission to bind to local sockets.
+    
+    Run tests in a normal local shell with appropriate permissions. This typically occurs in restricted or sandboxed environments.
+  </Accordion>
+
+  <Accordion title="Slack OAuth callback fails">
+    Ensure `SLACK_REDIRECT_URI` in your `.env` exactly matches the redirect URI configured in your Slack app settings:
+    
+    ```
+    SLACK_REDIRECT_URI=http://localhost:8080/v1/auth/slack/callback
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Monorepo Structure" icon="folder-tree" href="/development/monorepo-structure">
+    Learn about the workspace structure and dependencies
+  </Card>
+  <Card title="Testing" icon="flask" href="/development/testing">
+    Understand the testing strategy and run tests
+  </Card>
+  <Card title="Contributing" icon="code-pull-request" href="/development/contributing">
+    Learn how to contribute to rs-tunnel
+  </Card>
+  <Card title="API Reference" icon="server" href="/api/auth/overview">
+    Explore the API endpoints
+  </Card>
+</CardGroup>

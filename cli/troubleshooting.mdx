@@ -1,0 +1,452 @@
+---
+title: Troubleshooting
+description: Common issues and solutions for rs-tunnel CLI
+---
+
+## Diagnostic Command
+
+Start troubleshooting by running the built-in diagnostic:
+
+```bash
+rs-tunnel doctor
+```
+
+**Example output:**
+
+```bash
+OS: linux x64 (supported)
+API (https://api.example.com): reachable
+Auth session: present (you@example.com)
+cloudflared: found at /home/user/.rs-tunnel/bin/cloudflared (2024.12.0)
+```
+
+This checks:
+- Operating system compatibility
+- API server connectivity
+- Authentication session status
+- Cloudflared binary installation
+
+<Tip>
+Run `rs-tunnel doctor` before reporting issues. It often reveals the problem immediately.
+</Tip>
+
+## Common Issues
+
+### Cannot Find Module '@ripeseed/shared'
+
+**Error:**
+
+```bash
+Error: Cannot find module '@ripeseed/shared'
+```
+
+**Cause:** The shared package dependency is missing or not built.
+
+**Solutions:**
+
+<Steps>
+  <Step title="Reinstall rs-tunnel">
+    ```bash
+    npm uninstall -g @ripeseed/rs-tunnel
+    npm install -g @ripeseed/rs-tunnel
+    ```
+  </Step>
+  
+  <Step title="Clear npm cache (if reinstall fails)">
+    ```bash
+    npm cache clean --force
+    npm install -g @ripeseed/rs-tunnel
+    ```
+  </Step>
+</Steps>
+
+<Note>
+This typically occurs when the package was published before `@ripeseed/shared` was available in the registry.
+</Note>
+
+### EPERM: Operation Not Permitted
+
+**Error:**
+
+```bash
+Error: listen EPERM
+```
+
+**Cause:** Insufficient permissions to bind to a local port for the reverse proxy.
+
+**Solutions:**
+
+<CardGroup cols={2}>
+  <Card title="Check Port Availability">
+    Another process may be using the port:
+    
+    ```bash
+    # Linux/macOS
+    lsof -i :3000
+    
+    # Windows
+    netstat -ano | findstr :3000
+    ```
+  </Card>
+  
+  <Card title="Run as Normal User">
+    rs-tunnel doesn't require root/admin privileges. If running as root, switch to a normal user account.
+  </Card>
+</CardGroup>
+
+### API Connection Failed
+
+**Error:**
+
+```bash
+API (https://api.example.com): unreachable
+```
+
+**Cause:** Cannot connect to the configured API server.
+
+**Solutions:**
+
+<Steps>
+  <Step title="Verify API URL">
+    Check your configuration:
+    
+    ```bash
+    # Check environment variable
+    echo $RS_TUNNEL_API_URL
+    
+    # Check config file
+    cat ~/.rs-tunnel/config.json
+    ```
+  </Step>
+  
+  <Step title="Test API Directly">
+    ```bash
+    curl https://api.example.com/healthz
+    ```
+    
+    Should return HTTP 200 if the API is healthy.
+  </Step>
+  
+  <Step title="Update API Domain">
+    ```bash
+    rs-tunnel login --email you@example.com --domain https://correct-api.example.com
+    ```
+  </Step>
+</Steps>
+
+<Warning>
+Ensure your API URL includes the protocol (`https://`) and has no trailing slash.
+</Warning>
+
+### Slack OAuth Callback Fails
+
+**Error:**
+
+```bash
+OAuth state mismatch. Aborting login.
+```
+
+**Cause:** The OAuth state parameter doesn't match, often due to:
+
+- Mismatched redirect URI in Slack app configuration
+- Browser cache/cookie issues
+- System clock skew
+
+**Solutions:**
+
+<Steps>
+  <Step title="Verify Redirect URI">
+    The `SLACK_REDIRECT_URI` in your API server **must exactly match** the redirect URI in your Slack app settings.
+    
+    Example: `https://api.example.com/v1/auth/slack/callback`
+  </Step>
+  
+  <Step title="Clear Browser Data">
+    Clear cookies and cache for the rs-tunnel domain, then retry:
+    
+    ```bash
+    rs-tunnel logout
+    rs-tunnel login --email you@example.com
+    ```
+  </Step>
+  
+  <Step title="Check System Clock">
+    Ensure your system clock is synchronized:
+    
+    ```bash
+    # Linux/macOS
+    date
+    
+    # Sync if needed (Linux)
+    sudo ntpdate -s time.nist.gov
+    ```
+  </Step>
+</Steps>
+
+### Access Denied During Login
+
+**Error:**
+
+```bash
+Failed to authenticate (status=403, code=FORBIDDEN_EMAIL_DOMAIN)
+```
+
+or
+
+```bash
+Failed to authenticate (status=403, code=FORBIDDEN_SLACK_TEAM)
+```
+
+**Cause:** Your email domain or Slack workspace is not authorized.
+
+**Solutions:**
+
+<Warning>
+Only users with email addresses matching `ALLOWED_EMAIL_DOMAIN` and belonging to the authorized Slack workspace (`ALLOWED_SLACK_TEAM_ID`) can authenticate.
+</Warning>
+
+1. **Verify your email domain** matches the server's `ALLOWED_EMAIL_DOMAIN`
+2. **Confirm Slack workspace** membership
+3. **Contact your administrator** to verify server configuration
+
+### Tunnel Creation Quota Exceeded
+
+**Error:**
+
+```bash
+Failed to create tunnel (status=429, code=QUOTA_EXCEEDED)
+```
+
+**Cause:** You've reached the maximum number of active tunnels (default: 5).
+
+**Solution:**
+
+Stop unused tunnels to free up quota:
+
+```bash
+rs-tunnel list
+rs-tunnel stop <tunnel-id-or-hostname>
+```
+
+<Tip>
+Keep your active tunnel count low by stopping tunnels when you're done with them.
+</Tip>
+
+### Cloudflared Not Found
+
+**Error:**
+
+```bash
+cloudflared: not found
+```
+
+**Cause:** The CLI couldn't download or find the cloudflared binary.
+
+**Solutions:**
+
+<Steps>
+  <Step title="Check Download Permissions">
+    Ensure `~/.rs-tunnel/bin/` is writable:
+    
+    ```bash
+    ls -la ~/.rs-tunnel/
+    mkdir -p ~/.rs-tunnel/bin
+    chmod 700 ~/.rs-tunnel/bin
+    ```
+  </Step>
+  
+  <Step title="Manual Installation">
+    Download cloudflared manually:
+    
+    ```bash
+    # Linux
+    curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o ~/.rs-tunnel/bin/cloudflared
+    chmod +x ~/.rs-tunnel/bin/cloudflared
+    
+    # macOS
+    curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-darwin-amd64 -o ~/.rs-tunnel/bin/cloudflared
+    chmod +x ~/.rs-tunnel/bin/cloudflared
+    ```
+  </Step>
+  
+  <Step title="Verify Installation">
+    ```bash
+    rs-tunnel doctor
+    ```
+  </Step>
+</Steps>
+
+### Tunnel Connection Issues
+
+**Symptoms:**
+
+- Tunnel creates successfully but requests time out
+- Dashboard shows "0 requests"
+- Public URL returns 502 Bad Gateway
+
+**Solutions:**
+
+<Steps>
+  <Step title="Verify Local Service">
+    Ensure your local service is actually running:
+    
+    ```bash
+    curl http://localhost:3000
+    ```
+  </Step>
+  
+  <Step title="Check Firewall">
+    Ensure cloudflared can connect to Cloudflare's edge:
+    
+    - Allow outbound HTTPS (443)
+    - Allow outbound HTTP (80)
+  </Step>
+  
+  <Step title="Use Verbose Mode">
+    Run with `--verbose` to see cloudflared logs:
+    
+    ```bash
+    rs-tunnel up --port 3000 --verbose
+    ```
+    
+    Look for connection errors or region information.
+  </Step>
+</Steps>
+
+### Token Expired
+
+**Error:**
+
+```bash
+Failed to create tunnel (status=401, code=UNAUTHORIZED)
+```
+
+**Cause:** Your refresh token has expired (default: 30 days).
+
+**Solution:**
+
+Log in again:
+
+```bash
+rs-tunnel logout
+rs-tunnel login --email you@example.com
+```
+
+<Info>
+Access tokens (15 minutes) are automatically refreshed by the CLI. You only need to re-login when your refresh token expires.
+</Info>
+
+### DNS Record Already Exists
+
+**Error:**
+
+```bash
+Failed to create tunnel (status=409, code=SLUG_CONFLICT)
+```
+
+**Cause:** The requested slug is already in use by another tunnel.
+
+**Solutions:**
+
+<CardGroup cols={2}>
+  <Card title="Use Different Slug">
+    ```bash
+    rs-tunnel up --port 3000 --url my-app-v2
+    ```
+  </Card>
+  
+  <Card title="Stop Existing Tunnel">
+    ```bash
+    rs-tunnel list
+    rs-tunnel stop my-app.tunnel.example.com
+    rs-tunnel up --port 3000 --url my-app
+    ```
+  </Card>
+</CardGroup>
+
+## Database Migration Errors
+
+<Note>
+These errors occur during API server setup, not CLI usage. Included here for completeness.
+</Note>
+
+### Can't Find meta/_journal.json
+
+**Error during API migration:**
+
+```bash
+Can't find meta/_journal.json
+```
+
+**Cause:** Drizzle migration metadata is missing.
+
+**Solution:**
+
+Ensure `apps/api/drizzle/meta/_journal.json` exists in the API server repository.
+
+### Client Password Must Be a String
+
+**Error during API startup:**
+
+```bash
+client password must be a string
+```
+
+**Cause:** `DATABASE_URL` environment variable is missing or incomplete.
+
+**Solution:**
+
+Verify API server configuration:
+
+```bash
+# In API server environment
+echo $DATABASE_URL
+# Should output: postgresql://user:password@host:5432/database
+```
+
+## Getting Help
+
+If you've tried the solutions above and still have issues:
+
+<CardGroup cols={2}>
+  <Card title="GitHub Issues" icon="github" href="https://github.com/RipeSeed/rs-tunnel/issues">
+    Report bugs and request features
+  </Card>
+  
+  <Card title="Provide Diagnostics" icon="file-medical">
+    Include output from:
+    
+    ```bash
+    rs-tunnel doctor
+    rs-tunnel --version
+    node --version
+    ```
+  </Card>
+</CardGroup>
+
+<Warning>
+**Do not share sensitive information** like access tokens, refresh tokens, or your Cloudflare API credentials when reporting issues.
+</Warning>
+
+## Debug Mode
+
+For verbose debugging, use the `--verbose` flag with `up`:
+
+```bash
+rs-tunnel up --port 3000 --verbose
+```
+
+This shows:
+- Raw cloudflared connection logs
+- Region and datacenter information
+- Connection establishment details
+
+<Tip>
+Copy and save verbose output when reporting connection issues to GitHub.
+</Tip>
+
+## Next Steps
+
+<Card title="Configuration" icon="gear" href="/cli/configuration">
+  Review configuration options and API domain setup
+</Card>

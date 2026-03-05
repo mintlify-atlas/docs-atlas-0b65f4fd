@@ -1,97 +1,143 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "rs-tunnel"
+description: "Self-hostable Cloudflare tunnel platform with CLI, API, and automated lifecycle management"
 ---
 
-## Setting up
+<div style={{
+  background: 'linear-gradient(135deg, #cb0404 0%, #e37b84 100%)',
+  borderRadius: '24px',
+  padding: '3rem 2rem',
+  marginBottom: '2rem',
+  color: '#ffffff'
+}}>
+  <h1 style={{
+    fontSize: '3rem',
+    fontWeight: '700',
+    marginBottom: '1rem',
+    fontFamily: 'Inter, sans-serif'
+  }}>
+    Secure Tunnels to Localhost
+  </h1>
+  <p style={{
+    fontSize: '1.25rem',
+    marginBottom: '2rem',
+    opacity: '0.95'
+  }}>
+    Open-source ngrok alternative powered by Cloudflare. Expose local services with custom domains, Slack authentication, and automated lifecycle management.
+  </p>
+  <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+    <a href="/cli/installation" style={{
+      background: '#fbbf24',
+      color: '#000000',
+      padding: '0.75rem 1.5rem',
+      borderRadius: '24px',
+      textDecoration: 'none',
+      fontWeight: '600',
+      display: 'inline-block'
+    }}>
+      Get Started
+    </a>
+    <a href="https://github.com/RipeSeed/rs-tunnel" style={{
+      background: 'transparent',
+      color: '#ffffff',
+      padding: '0.75rem 1.5rem',
+      borderRadius: '24px',
+      border: '2px solid #ffffff',
+      textDecoration: 'none',
+      fontWeight: '600',
+      display: 'inline-block'
+    }}>
+      View on GitHub
+    </a>
+  </div>
+</div>
 
-Get your documentation site up and running in minutes.
+## Key Features
 
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Self-Hostable" icon="server" href="/deployment/prerequisites">
+    Run on your own infrastructure with full control over data and configuration
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="CLI First" icon="terminal" href="/cli/installation">
+    Simple command-line interface with login, up, list, stop, and doctor commands
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Slack OAuth" icon="slack" href="/cli/authentication">
+    Secure authentication with email domain and workspace restrictions
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Automated Lifecycle" icon="rotate" href="/how-it-works">
+    Automatic tunnel and DNS management with heartbeat monitoring and cleanup
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## Quick Start
 
-Everything you need to create world-class documentation.
+<Steps>
+  <Step title="Install the CLI">
+    Install rs-tunnel globally via npm
+    
+    <CodeGroup>
+    ```bash npm
+    npm install -g @ripeseed/rs-tunnel
+    ```
+    
+    ```bash yarn
+    yarn global add @ripeseed/rs-tunnel
+    ```
+    
+    ```bash pnpm
+    pnpm add -g @ripeseed/rs-tunnel
+    ```
+    </CodeGroup>
+  </Step>
+  
+  <Step title="Authenticate">
+    Login with your email address
+    
+    ```bash
+    rs-tunnel login --email you@example.com
+    ```
+  </Step>
+  
+  <Step title="Create a tunnel">
+    Expose a local service on port 3000
+    
+    ```bash
+    rs-tunnel up --port 3000 --url my-app
+    ```
+    
+    Your service is now accessible at `https://my-app.tunnel.example.com`
+  </Step>
+</Steps>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Architecture Overview
 
-## Need inspiration?
+rs-tunnel is a monorepo with three main components:
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<CardGroup cols={3}>
+  <Card title="CLI" icon="terminal" href="/development/monorepo-structure">
+    User-facing command-line tool for managing tunnels
+  </Card>
+  <Card title="API" icon="server" href="/api/auth/overview">
+    Fastify API managing auth, tunnels, and DNS with Postgres
+  </Card>
+  <Card title="Shared" icon="package" href="/development/monorepo-structure">
+    Zod contracts and types shared between CLI and API
+  </Card>
+</CardGroup>
+
+## Documentation
+
+<CardGroup cols={2}>
+  <Card title="Deployment Guide" icon="rocket" href="/deployment/prerequisites">
+    Deploy rs-tunnel with Docker, configure environment variables, and set up the database
+  </Card>
+  <Card title="CLI Usage" icon="book" href="/cli/installation">
+    Learn how to use all CLI commands and configure your local environment
+  </Card>
+  <Card title="Operations" icon="gauge" href="/operations/monitoring">
+    Monitor tunnels, manage quotas, and understand cleanup workers
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/auth/overview">
+    Complete REST API documentation for authentication, tunnels, and telemetry
+  </Card>
+</CardGroup>

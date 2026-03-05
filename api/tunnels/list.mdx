@@ -1,0 +1,136 @@
+---
+title: 'List Tunnels'
+api: 'GET /v1/tunnels'
+---
+
+Retrieve a list of all tunnels for the authenticated user.
+
+## Authentication
+
+Requires a valid access token in the `Authorization` header:
+
+```
+Authorization: Bearer <access_token>
+```
+
+## Query Parameters
+
+<ParamField query="includeInactive" type="boolean" default="false">
+  Whether to include inactive tunnels (stopped or failed) in the response.
+  
+  Accepts `true`, `1`, `false`, or `0`.
+</ParamField>
+
+## Response
+
+Returns an array of tunnel objects:
+
+<ResponseField name="id" type="string">
+  UUID identifier for the tunnel.
+</ResponseField>
+
+<ResponseField name="hostname" type="string">
+  The public hostname assigned to this tunnel.
+</ResponseField>
+
+<ResponseField name="slug" type="string">
+  The subdomain slug used in the hostname.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Current status of the tunnel.
+  
+  <Expandable title="Possible Values">
+    - `creating`: Tunnel is being provisioned
+    - `active`: Tunnel is running and accepting traffic
+    - `stopping`: Tunnel is being shut down
+    - `stopped`: Tunnel has been stopped
+    - `failed`: Tunnel creation or operation failed
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="requestedPort" type="number">
+  The local port number that this tunnel exposes.
+</ResponseField>
+
+<ResponseField name="createdAt" type="string">
+  ISO 8601 timestamp when the tunnel was created.
+</ResponseField>
+
+<ResponseField name="lease" type="object" nullable>
+  Heartbeat lease information. `null` if the tunnel has no active lease.
+  
+  <Expandable title="Lease Properties">
+    <ResponseField name="lease.lastHeartbeatAt" type="string">
+      ISO 8601 timestamp of the last received heartbeat.
+    </ResponseField>
+    
+    <ResponseField name="lease.expiresAt" type="string">
+      ISO 8601 timestamp when the tunnel lease will expire without a heartbeat.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="stoppedAt" type="string" nullable>
+  ISO 8601 timestamp when the tunnel was stopped. `null` if still active.
+</ResponseField>
+
+<ResponseField name="lastError" type="string" nullable>
+  Error message if the tunnel failed. `null` otherwise.
+</ResponseField>
+
+## Example Request
+
+<CodeGroup>
+```bash cURL (Active Only)
+curl -X GET https://api.example.com/v1/tunnels \
+  -H "Authorization: Bearer <access_token>"
+```
+
+```bash cURL (Include Inactive)
+curl -X GET "https://api.example.com/v1/tunnels?includeInactive=true" \
+  -H "Authorization: Bearer <access_token>"
+```
+</CodeGroup>
+
+## Example Response
+
+```json
+[
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "hostname": "my-app.example.com",
+    "slug": "my-app",
+    "status": "active",
+    "requestedPort": 3000,
+    "createdAt": "2026-03-05T10:30:00.000Z",
+    "lease": {
+      "lastHeartbeatAt": "2026-03-05T10:32:15.000Z",
+      "expiresAt": "2026-03-05T10:33:15.000Z"
+    },
+    "stoppedAt": null,
+    "lastError": null
+  },
+  {
+    "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+    "hostname": "test-api.example.com",
+    "slug": "test-api",
+    "status": "stopped",
+    "requestedPort": 8080,
+    "createdAt": "2026-03-05T09:15:00.000Z",
+    "lease": null,
+    "stoppedAt": "2026-03-05T10:00:00.000Z",
+    "lastError": null
+  }
+]
+```
+
+## Usage Notes
+
+<Note>
+  By default, only active tunnels (`active`, `creating`, `stopping`) are returned. Use `includeInactive=true` to see your full tunnel history.
+</Note>
+
+<Note>
+  The `lease` object shows when the tunnel will expire if no heartbeat is received. Tunnels expire 60 seconds after the last heartbeat.
+</Note>

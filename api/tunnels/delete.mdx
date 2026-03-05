@@ -1,0 +1,145 @@
+---
+title: 'Delete Tunnel'
+api: 'DELETE /v1/tunnels/:id'
+---
+
+Stop and delete a tunnel, removing its DNS record and cleaning up resources.
+
+## Authentication
+
+Requires a valid access token in the `Authorization` header:
+
+```
+Authorization: Bearer <access_token>
+```
+
+## Path Parameters
+
+<ParamField path="id" type="string" required>
+  Tunnel identifier. Can be either:
+  - The tunnel UUID (e.g., `a1b2c3d4-e5f6-7890-abcd-ef1234567890`)
+  - The tunnel hostname (e.g., `my-app.example.com`)
+</ParamField>
+
+## Request Body
+
+No request body is required.
+
+## Response
+
+<ResponseField name="ok" type="boolean">
+  Always `true` on success.
+</ResponseField>
+
+## Error Responses
+
+<ResponseField name="INVALID_TUNNEL_ID" type="400">
+  The tunnel identifier is missing or invalid.
+</ResponseField>
+
+<ResponseField name="TUNNEL_NOT_FOUND" type="404">
+  The tunnel was not found for this user.
+</ResponseField>
+
+<ResponseField name="TUNNEL_STOP_PENDING_ACTIVE_CONNECTIONS" type="503">
+  The tunnel has active connections and will be stopped once they drain. The tunnel is marked as `stopping` and cleanup will continue automatically.
+</ResponseField>
+
+<ResponseField name="TUNNEL_CLOUDFLARE_DELETION_FAILED" type="502">
+  Failed to delete the tunnel from Cloudflare. The tunnel is marked as `stopping` and cleanup will be retried automatically.
+</ResponseField>
+
+## What Happens on Delete
+
+When you delete a tunnel, the following operations are performed:
+
+1. **DNS Record Deletion**: The DNS record pointing to the tunnel is immediately deleted
+2. **Cloudflare Tunnel Deletion**: The Cloudflare tunnel is deleted from the Cloudflare API
+3. **Lease Deletion**: The heartbeat lease is removed
+4. **Status Update**: The tunnel status is changed to `stopped`
+5. **Audit Log**: A `tunnel.stopped` audit log entry is created
+
+<Note>
+  If the tunnel has active connections, the deletion process may take longer. The tunnel will be marked as `stopping` and cleanup will continue in the background.
+</Note>
+
+## Cleanup Behavior
+
+<Expandable title="Automatic Cleanup">
+  If tunnel deletion fails due to active connections or Cloudflare API errors, the system will:
+  
+  - Mark the tunnel as `stopping`
+  - Create a cleanup job that retries deletion automatically
+  - Continue attempting cleanup until successful
+  
+  You don't need to retry the DELETE request manually in these cases.
+</Expandable>
+
+## Example Request
+
+<CodeGroup>
+```bash cURL (Tunnel ID)
+curl -X DELETE https://api.example.com/v1/tunnels/a1b2c3d4-e5f6-7890-abcd-ef1234567890 \
+  -H "Authorization: Bearer <access_token>"
+```
+
+```bash cURL (Hostname)
+curl -X DELETE https://api.example.com/v1/tunnels/my-app.example.com \
+  -H "Authorization: Bearer <access_token>"
+```
+</CodeGroup>
+
+## Example Response
+
+```json
+{
+  "ok": true
+}
+```
+
+## Graceful Shutdown Example
+
+```typescript
+import { tunnelClient } from './client';
+
+// Handle shutdown signals
+process.on('SIGINT', async () => {
+  console.log('\nShutting down tunnel...');
+  
+  try {
+    await tunnelClient.deleteTunnel(tunnelId);
+    console.log('Tunnel stopped successfully');
+    process.exit(0);
+  } catch (error) {
+    console.error('Failed to stop tunnel:', error);
+    process.exit(1);
+  }
+});
+
+process.on('SIGTERM', async () => {
+  console.log('\nShutting down tunnel...');
+  
+  try {
+    await tunnelClient.deleteTunnel(tunnelId);
+    console.log('Tunnel stopped successfully');
+    process.exit(0);
+  } catch (error) {
+    console.error('Failed to stop tunnel:', error);
+    process.exit(1);
+  }
+});
+```
+
+## Best Practices
+
+<Note>
+  Always delete tunnels when your application shuts down to avoid leaving stale tunnels and DNS records.
+</Note>
+
+<Warning>
+  Deleted tunnels cannot be recovered. If you need to expose the same port again, you'll need to create a new tunnel.
+</Warning>
+
+<Note>
+  If you're experiencing issues with tunnel deletion, check the tunnel's status with the [List Tunnels](/api/tunnels/list) endpoint. Tunnels in `stopping` state will be cleaned up automatically.
+</Note>

@@ -1,0 +1,250 @@
+---
+title: Managing Tunnels
+description: List, stop, and manage your active tunnels
+---
+
+## List Active Tunnels
+
+View all your currently active tunnels:
+
+```bash
+rs-tunnel list
+```
+
+**Example output:**
+
+```bash
+7c9f2e1a-4b8d-4e3f-9a7c-8d5e2f1a9b3c | my-app.tunnel.example.com | status=active | port=3000 | created=2026-03-05T10:30:15.123Z
+9d3e5f8b-7c4a-4f9e-8b2d-6e3f5a8c7d1e | test.tunnel.example.com | status=active | port=8080 | created=2026-03-05T11:45:22.456Z
+```
+
+**Output format:**
+
+```
+<tunnel-id> | <hostname> | status=<status> | port=<port> | created=<timestamp>
+```
+
+<Info>
+If you have no active tunnels, the command displays: `No active tunnels.`
+</Info>
+
+## Stop a Tunnel
+
+Stop an active tunnel using either its tunnel ID or hostname:
+
+<CodeGroup>
+```bash By Tunnel ID
+rs-tunnel stop 7c9f2e1a-4b8d-4e3f-9a7c-8d5e2f1a9b3c
+```
+
+```bash By Hostname
+rs-tunnel stop my-app.tunnel.example.com
+```
+</CodeGroup>
+
+**Success output:**
+
+```bash
+Stopped tunnel 7c9f2e1a-4b8d-4e3f-9a7c-8d5e2f1a9b3c
+```
+
+<Note>
+Stopping a tunnel:
+- Removes the DNS record
+- Deletes the Cloudflare tunnel
+- Makes the hostname available for reuse
+</Note>
+
+## Logout
+
+Invalidate your session and clear stored credentials:
+
+```bash
+rs-tunnel logout
+```
+
+**Output:**
+
+```bash
+Logged out.
+```
+
+This command:
+- Revokes your access and refresh tokens on the server
+- Clears locally stored credentials (from keytar or encrypted file storage)
+- Requires you to log in again before creating new tunnels
+
+<Tip>
+Logging out does **not** stop your active tunnels. Stop them explicitly with `rs-tunnel stop` before logging out.
+</Tip>
+
+## Diagnostic Check
+
+Verify your rs-tunnel installation and environment:
+
+```bash
+rs-tunnel doctor
+```
+
+**Example output:**
+
+```bash
+OS: linux x64 (supported)
+API (https://api.example.com): reachable
+Auth session: present (you@example.com)
+cloudflared: found at /home/user/.rs-tunnel/bin/cloudflared (2024.12.0)
+```
+
+### What `doctor` Checks
+
+<CardGroup cols={2}>
+  <Card title="Operating System" icon="computer">
+    Verifies you're on a supported platform:  
+    macOS, Linux, or Windows
+  </Card>
+  
+  <Card title="API Connectivity" icon="network-wired">
+    Tests connection to the configured API server  
+    Shows the API URL being used
+  </Card>
+  
+  <Card title="Authentication" icon="key">
+    Checks if you have a valid session  
+    Shows the authenticated email
+  </Card>
+  
+  <Card title="Cloudflared Binary" icon="cloud">
+    Verifies cloudflared is installed  
+    Shows path and version
+  </Card>
+</CardGroup>
+
+<Info>
+Run `rs-tunnel doctor` when troubleshooting connection issues or verifying your setup after installation.
+</Info>
+
+## Tunnel Lifecycle
+
+### Active Tunnel States
+
+Tunnels can be in the following states:
+
+- **active**: Tunnel is running and receiving heartbeats
+- **stale**: Tunnel stopped sending heartbeats (will be cleaned up)
+
+### Heartbeat Mechanism
+
+While a tunnel is running:
+
+1. CLI sends heartbeat every 20 seconds (default)
+2. Server updates the tunnel's last heartbeat timestamp
+3. If no heartbeat received for 60 seconds (default), tunnel is marked stale
+4. Reaper process cleans up stale tunnels every 30 seconds (default)
+
+<Warning>
+If the CLI crashes or your network drops, your tunnel will be automatically cleaned up within ~60 seconds.
+</Warning>
+
+## Quota Management
+
+The server enforces a per-user tunnel quota (default: 5 active tunnels).
+
+**Check your usage:**
+
+```bash
+rs-tunnel list
+```
+
+**Free up quota:**
+
+```bash
+# Stop tunnels you're no longer using
+rs-tunnel stop <tunnel-id-or-hostname>
+```
+
+<Tip>
+Keep your tunnel list clean by stopping tunnels when you're done with them, even though they'll be cleaned up automatically if the CLI exits.
+</Tip>
+
+## Working with Multiple Tunnels
+
+You can run multiple tunnels simultaneously (up to your quota):
+
+```bash
+# Terminal 1: Frontend
+rs-tunnel up --port 3000 --url frontend
+
+# Terminal 2: Backend API
+rs-tunnel up --port 8080 --url backend
+
+# Terminal 3: Database proxy
+rs-tunnel up --port 5432 --url db-tunnel
+```
+
+Each tunnel:
+- Runs in its own CLI process
+- Has its own dashboard
+- Can be stopped independently
+
+## Self-Hosted Domain Override
+
+All commands support the `--domain` flag for self-hosted deployments:
+
+```bash
+rs-tunnel list --domain https://api.your-company.com
+rs-tunnel stop <tunnel-id> --domain https://api.your-company.com
+rs-tunnel logout --domain https://api.your-company.com
+rs-tunnel doctor --domain https://api.your-company.com
+```
+
+<Note>
+The `--domain` flag is saved to `~/.rs-tunnel/config.json` and applies to future commands. You only need to specify it once.
+</Note>
+
+## Examples
+
+### Daily Workflow
+
+```bash
+# Morning: Start your dev tunnels
+rs-tunnel up --port 3000 --url my-app
+
+# Check what's running
+rs-tunnel list
+
+# Evening: Clean up
+rs-tunnel stop my-app.tunnel.example.com
+```
+
+### Team Handoff
+
+```bash
+# Share your tunnel list with a teammate
+rs-tunnel list
+
+# They can access your tunnel at the hostname shown
+# Stop when done
+rs-tunnel stop <tunnel-id>
+```
+
+### Troubleshooting
+
+```bash
+# Something not working?
+rs-tunnel doctor
+
+# Still having issues? Try logging out and back in
+rs-tunnel logout
+rs-tunnel login --email you@example.com
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Configuration" icon="gear" href="/cli/configuration">
+    Customize API domain and behavior
+  </Card>
+  <Card title="Troubleshooting" icon="wrench" href="/cli/troubleshooting">
+    Solve common issues
+  </Card>
+</CardGroup>

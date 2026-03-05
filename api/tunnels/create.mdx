@@ -1,0 +1,128 @@
+---
+title: 'Create Tunnel'
+api: 'POST /v1/tunnels'
+---
+
+Creates a new tunnel that exposes a local port to the internet via a public hostname.
+
+## Authentication
+
+Requires a valid access token in the `Authorization` header:
+
+```
+Authorization: Bearer <access_token>
+```
+
+## Rate Limiting
+
+<Warning>
+This endpoint is rate-limited to **20 requests per minute** per user.
+</Warning>
+
+## Request Body
+
+<ParamField body="port" type="number" required>
+  The local port number to expose. Must be an integer between 1 and 65535.
+</ParamField>
+
+<ParamField body="requestedSlug" type="string">
+  Optional custom subdomain slug for your tunnel. If not provided, a random slug will be generated.
+  
+  <Expandable title="Slug Requirements">
+    - Must match the pattern: `^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`
+    - Must be lowercase alphanumeric characters or hyphens
+    - Must start and end with an alphanumeric character
+    - Maximum length of 32 characters
+    - Must be unique across all active tunnels
+  </Expandable>
+</ParamField>
+
+## Response
+
+<ResponseField name="tunnelId" type="string">
+  UUID identifier for the created tunnel.
+</ResponseField>
+
+<ResponseField name="hostname" type="string">
+  The public hostname assigned to this tunnel (e.g., `my-app.example.com`).
+</ResponseField>
+
+<ResponseField name="cloudflaredToken" type="string">
+  Authentication token for the `cloudflared` client. Use this to establish the tunnel connection.
+  
+  <Warning>
+    This token is only returned once during tunnel creation. Store it securely.
+  </Warning>
+</ResponseField>
+
+<ResponseField name="heartbeatIntervalSec" type="number">
+  The interval (in seconds) at which the client must send heartbeat requests. Always `20`.
+</ResponseField>
+
+## Error Responses
+
+<ResponseField name="INVALID_INPUT" type="400">
+  The request body is invalid or missing required fields.
+</ResponseField>
+
+<ResponseField name="INVALID_PORT" type="400">
+  Port number is not between 1 and 65535.
+</ResponseField>
+
+<ResponseField name="TUNNEL_SLUG_CONFLICT" type="409">
+  The requested slug is already in use by another active tunnel.
+</ResponseField>
+
+<ResponseField name="TUNNEL_LIMIT_EXCEEDED" type="429">
+  You have reached the maximum number of active tunnels (5 per user).
+</ResponseField>
+
+<ResponseField name="SLUG_EXHAUSTED" type="503">
+  Unable to generate a unique random slug after multiple attempts.
+</ResponseField>
+
+## Example Request
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/v1/tunnels \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "port": 3000,
+    "requestedSlug": "my-app"
+  }'
+```
+
+```bash cURL (Random Slug)
+curl -X POST https://api.example.com/v1/tunnels \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "port": 8080
+  }'
+```
+</CodeGroup>
+
+## Example Response
+
+```json
+{
+  "tunnelId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "hostname": "my-app.example.com",
+  "cloudflaredToken": "eyJhIjoiYTFiMmMzZDRlNWY2Nzg5MGFiY2RlZjEyMzQ1Njc4OTAiLCJ0IjoiYTFiMmMzZDQtZTVmNi03ODkwLWFiY2QtZWYxMjM0NTY3ODkwIiwicyI6IlltRnpaVFkwWlc1amIyUmxaRFJsZUdGdGNHeGxkRzlyWlc0PSJ9",
+  "heartbeatIntervalSec": 20
+}
+```
+
+## Next Steps
+
+After creating a tunnel:
+
+1. Use the `cloudflaredToken` to start the `cloudflared` daemon
+2. Send heartbeat requests every 20 seconds to keep the tunnel alive
+3. Your local application on the specified port will be accessible via the public hostname
+
+<Note>
+  Tunnels will automatically expire if heartbeats are not received within 60 seconds.
+</Note>

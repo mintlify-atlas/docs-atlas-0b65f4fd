@@ -1,0 +1,321 @@
+---
+title: Monorepo Structure
+description: Understanding the rs-tunnel workspace architecture
+icon: folder-tree
+---
+
+## Overview
+
+rs-tunnel is organized as a pnpm workspace monorepo using Turborepo for task orchestration. The repository contains applications, shared packages, and configuration.
+
+## Workspace Configuration
+
+The workspace is defined in `pnpm-workspace.yaml`:
+
+```yaml pnpm-workspace.yaml
+packages:
+  - apps/*
+  - packages/*
+```
+
+This structure enables shared dependencies, consistent tooling, and efficient builds across all packages.
+
+## Directory Structure
+
+### Apps Directory
+
+The `apps/` directory contains the deployable applications:
+
+<CardGroup cols={2}>
+  <Card title="apps/api" icon="server">
+    **@ripeseed/api**
+    
+    Fastify-based REST API that handles:
+    - User authentication via Slack OAuth
+    - Cloudflare tunnel lifecycle management
+    - DNS record creation/deletion
+    - Tunnel lease management and heartbeats
+    - Background cleanup worker for stale tunnels
+    
+    **Stack:** Fastify, Drizzle ORM, PostgreSQL, JWT
+  </Card>
+
+  <Card title="apps/cli" icon="terminal">
+    **@ripeseed/rs-tunnel**
+    
+    Command-line interface for users:
+    - `login` - Authenticate with API via Slack
+    - `up` - Start tunnel with ngrok-style dashboard
+    - `list` - View active tunnels
+    - `stop` - Stop tunnel and cleanup DNS
+    - `logout` - Clear authentication
+    - `doctor` - Diagnose connection issues
+    
+    **Stack:** Commander.js, Node.js HTTP proxy
+  </Card>
+</CardGroup>
+
+### Packages Directory
+
+The `packages/` directory contains shared libraries:
+
+<CardGroup cols={2}>
+  <Card title="packages/shared" icon="box">
+    **@ripeseed/shared**
+    
+    Shared TypeScript contracts and Zod schemas consumed by both API and CLI:
+    - Request/response types
+    - Validation schemas
+    - API contract definitions
+    - Domain models
+    
+    **Published to npm** for external consumption
+  </Card>
+
+  <Card title="packages/config" icon="gear">
+    **@ripeseed/config**
+    
+    Shared configuration for development tools:
+    - ESLint configuration
+    - Prettier configuration  
+    - TypeScript base config
+    - Vitest setup
+    
+    **Private package** - not published
+  </Card>
+</CardGroup>
+
+## Dependency Graph
+
+```mermaid
+graph TD
+    CLI[apps/cli<br/>@ripeseed/rs-tunnel]
+    API[apps/api<br/>@ripeseed/api]
+    SHARED[packages/shared<br/>@ripeseed/shared]
+    CONFIG[packages/config<br/>@ripeseed/config]
+    
+    CLI --> SHARED
+    CLI --> CONFIG
+    API --> SHARED
+    API --> CONFIG
+    
+    style SHARED fill:#4ade80
+    style CONFIG fill:#94a3b8
+    style CLI fill:#60a5fa
+    style API fill:#f59e0b
+```
+
+<Warning>
+  **Build Order Matters:** The `@ripeseed/shared` package must be built before `api` or `cli` can typecheck or build. Turborepo handles this automatically via the `^build` dependency.
+</Warning>
+
+## Turborepo Pipeline
+
+The build pipeline is defined in `turbo.json`:
+
+```json turbo.json
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", ".next/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "lint": {
+      "dependsOn": ["^lint"]
+    },
+    "test": {
+      "dependsOn": ["^test"],
+      "outputs": ["coverage/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^typecheck", "^build"]
+    },
+    "format": {
+      "cache": false
+    }
+  }
+}
+```
+
+### Pipeline Behavior
+
+<Tabs>
+  <Tab title="build">
+    - **Dependencies:** `^build` (build dependencies first)
+    - **Outputs:** `dist/**`, `.next/**`
+    - **Cached:** Yes
+    
+    Ensures packages are built in dependency order. The `@ripeseed/shared` package builds first, then `api` and `cli`.
+  </Tab>
+  
+  <Tab title="typecheck">
+    - **Dependencies:** `^typecheck`, `^build`
+    - **Cached:** Yes
+    
+    Type checking requires dependencies to be both type-checked AND built (for type definitions in dist/).
+  </Tab>
+  
+  <Tab title="test">
+    - **Dependencies:** `^test`
+    - **Outputs:** `coverage/**`
+    - **Cached:** Yes
+    
+    Tests run in dependency order and cache coverage output.
+  </Tab>
+  
+  <Tab title="dev">
+    - **Cache:** Disabled
+    - **Persistent:** True
+    
+    Development mode runs continuously and doesn't use caching.
+  </Tab>
+</Tabs>
+
+## Package Scripts
+
+Each package defines standard npm scripts. From the repository root:
+
+### Root-level commands
+
+```bash
+# Run tasks across all packages
+pnpm build        # Build all packages
+pnpm dev          # Run all apps in dev mode (parallel)
+pnpm lint         # Lint all packages
+pnpm test         # Test all packages
+pnpm typecheck    # Type-check all packages
+pnpm format       # Check formatting
+```
+
+### Package-specific commands
+
+```bash
+# Target specific package
+pnpm --filter @ripeseed/api dev
+pnpm --filter @ripeseed/rs-tunnel build
+pnpm --filter @ripeseed/shared test
+
+# Run command in package directory
+pnpm --filter @ripeseed/api db:migrate
+pnpm --filter @ripeseed/rs-tunnel exec tsx src/index.ts
+```
+
+## Workspace Dependencies
+
+Packages reference each other using workspace protocol:
+
+```json apps/cli/package.json
+{
+  "dependencies": {
+    "@ripeseed/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@ripeseed/config": "workspace:*"
+  }
+}
+```
+
+<Info>
+  The `workspace:*` protocol ensures packages always use the local workspace version during development. During publish, pnpm automatically replaces this with the actual version number.
+</Info>
+
+## Build Output
+
+All packages compile TypeScript to the `dist/` directory:
+
+```
+packages/shared/
+├── src/
+│   ├── index.ts
+│   └── contracts.ts
+└── dist/              # Build output
+    ├── index.js
+    ├── index.d.ts
+    ├── contracts.js
+    └── contracts.d.ts
+```
+
+<Note>
+  The project uses **ESM** (ECMAScript modules) exclusively. All imports use `.js` extensions, even in TypeScript source files:
+  
+  ```typescript
+  import { validateRequestedSlug } from '../../src/utils/slug.js';
+  ```
+</Note>
+
+## Publishing Strategy
+
+Two packages are published to npm:
+
+1. **@ripeseed/shared** - Public package with shared contracts
+2. **@ripeseed/rs-tunnel** - Public CLI package
+
+The API (`@ripeseed/api`) is private and deployed as a service.
+
+### Package Metadata
+
+<Tabs>
+  <Tab title="shared">
+    ```json packages/shared/package.json
+    {
+      "name": "@ripeseed/shared",
+      "version": "0.1.2",
+      "private": false,
+      "publishConfig": {
+        "registry": "https://registry.npmjs.org/",
+        "access": "public"
+      },
+      "files": ["dist"]
+    }
+    ```
+  </Tab>
+  
+  <Tab title="cli">
+    ```json apps/cli/package.json
+    {
+      "name": "@ripeseed/rs-tunnel",
+      "version": "0.1.2",
+      "bin": {
+        "rs-tunnel": "dist/index.js"
+      },
+      "publishConfig": {
+        "registry": "https://registry.npmjs.org/",
+        "access": "public"
+      },
+      "files": ["dist"]
+    }
+    ```
+  </Tab>
+  
+  <Tab title="api">
+    ```json apps/api/package.json
+    {
+      "name": "@ripeseed/api",
+      "version": "0.1.2",
+      "private": true
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Local Setup" icon="laptop-code" href="/development/local-setup">
+    Get the development environment running
+  </Card>
+  <Card title="Testing" icon="flask" href="/development/testing">
+    Learn about the testing strategy
+  </Card>
+  <Card title="Contributing" icon="code-pull-request" href="/development/contributing">
+    Guidelines for contributing code
+  </Card>
+  <Card title="Release Process" icon="rocket" href="/development/contributing#release-process">
+    How packages are published to npm
+  </Card>
+</CardGroup>

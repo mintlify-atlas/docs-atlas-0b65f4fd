@@ -1,0 +1,301 @@
+---
+title: Configuration
+description: Configure API domain and customize rs-tunnel behavior
+---
+
+## API Domain Configuration
+
+rs-tunnel needs to know where your API server is hosted. There are three ways to configure this, in order of precedence:
+
+### 1. Command-Line Flag (Highest Priority)
+
+Specify the API domain for a single command using `--domain`:
+
+```bash
+rs-tunnel login --email you@example.com --domain https://api.your-company.com
+```
+
+<Info>
+The `--domain` flag is **Infisical-style**: it applies immediately to the current command AND is saved to your local config for future commands.
+</Info>
+
+### 2. Environment Variable
+
+Set a global API domain for all commands in your shell session:
+
+```bash
+export RS_TUNNEL_API_URL=https://api.your-company.com
+rs-tunnel login --email you@example.com
+```
+
+<Note>
+**Legacy alias:** `RS_TUNNEL_API_BASE_URL` is also supported for backward compatibility, but `RS_TUNNEL_API_URL` is recommended.
+</Note>
+
+### 3. Local Configuration File
+
+The CLI stores the API domain in `~/.rs-tunnel/config.json`:
+
+```json
+{
+  "apiBaseUrl": "https://api.your-company.com"
+}
+```
+
+This file is created automatically:
+- When you use the `--domain` flag
+- When you're prompted interactively on first run
+
+<Tip>
+For most users, setting the domain once with `--domain` or via environment variable is sufficient. The CLI remembers it for future commands.
+</Tip>
+
+## Interactive Configuration
+
+On first run without any configured domain, the CLI prompts you:
+
+```bash
+rs-tunnel login --email you@example.com
+```
+
+**Output:**
+
+```bash
+No API domain configured for rs-tunnel.
+Enter your API domain (press Enter for http://localhost:8080): 
+```
+
+Your input is validated and saved to `~/.rs-tunnel/config.json`.
+
+<Warning>
+Interactive prompts only work in TTY environments. For non-interactive environments (CI/CD, scripts), always use `--domain` or `RS_TUNNEL_API_URL`.
+</Warning>
+
+## Configuration Precedence
+
+When multiple configuration sources exist, rs-tunnel uses this order:
+
+1. **`--domain` flag** (command-line argument)
+2. **`RS_TUNNEL_API_URL`** (environment variable)
+3. **`RS_TUNNEL_API_BASE_URL`** (legacy environment variable)
+4. **`~/.rs-tunnel/config.json`** (local file)
+5. **Default: `http://localhost:8080`**
+
+<Info>
+Use `rs-tunnel doctor` to see which API URL is currently active.
+</Info>
+
+## Configuration File Structure
+
+The full `~/.rs-tunnel/config.json` structure:
+
+```json
+{
+  "apiBaseUrl": "https://api.your-company.com"
+}
+```
+
+**File location:** `~/.rs-tunnel/config.json`  
+**Permissions:** `0600` (owner read/write only)
+
+<Note>
+The config file is created automatically by the CLI. You typically don't need to edit it manually.
+</Note>
+
+## Environment Variables
+
+rs-tunnel recognizes these environment variables:
+
+### Client-Side (CLI)
+
+<CardGroup cols={1}>
+  <Card title="RS_TUNNEL_API_URL" icon="link">
+    **Purpose:** API server base URL  
+    **Example:** `https://api.your-company.com`  
+    **Default:** `http://localhost:8080`  
+    **Recommended:** Use this for all new configurations
+  </Card>
+  
+  <Card title="RS_TUNNEL_API_BASE_URL" icon="link">
+    **Purpose:** Legacy alias for `RS_TUNNEL_API_URL`  
+    **Status:** Supported for backward compatibility  
+    **Recommendation:** Migrate to `RS_TUNNEL_API_URL`
+  </Card>
+</CardGroup>
+
+### Server-Side (API)
+
+These are configured on the API server, not the CLI:
+
+<CardGroup cols={2}>
+  <Card title="ALLOWED_EMAIL_DOMAIN">
+    Restricts logins to specific email domain  
+    Example: `@example.com`
+  </Card>
+  
+  <Card title="ALLOWED_SLACK_TEAM_ID">
+    Restricts logins to specific Slack workspace  
+    Example: `T01234567`
+  </Card>
+  
+  <Card title="MAX_ACTIVE_TUNNELS">
+    Maximum tunnels per user  
+    Default: `5`
+  </Card>
+  
+  <Card title="HEARTBEAT_INTERVAL_SEC">
+    How often CLI sends heartbeats  
+    Default: `20` seconds
+  </Card>
+</CardGroup>
+
+<Warning>
+Server-side variables are set in the API deployment environment. CLI users cannot override them.
+</Warning>
+
+## Credential Storage
+
+Authentication credentials are stored separately from configuration:
+
+### With Keytar (Recommended)
+
+If the optional `keytar` dependency is installed:
+
+- **Service:** `rs-tunnel`
+- **Account:** `default`
+- **Storage:** System credential manager (Keychain, Secret Service, Credential Vault)
+
+### Fallback Encryption
+
+Without `keytar`:
+
+- **Encrypted data:** `~/.rs-tunnel/session.enc` (permissions: `0600`)
+- **Encryption key:** `~/.rs-tunnel/session.key` (permissions: `0600`)
+- **Algorithm:** AES-256-GCM
+
+<Tip>
+For best security, install keytar:
+
+```bash
+npm install -g @ripeseed/rs-tunnel keytar
+```
+</Tip>
+
+## Self-Hosted Deployments
+
+For organizations running their own rs-tunnel API:
+
+### Initial Setup
+
+```bash
+# Set API domain globally
+export RS_TUNNEL_API_URL=https://tunnel-api.your-company.com
+
+# Or use --domain on first login
+rs-tunnel login --email you@company.com --domain https://tunnel-api.your-company.com
+```
+
+### Team Onboarding
+
+Provide team members with:
+
+1. API domain URL
+2. Installation instructions:
+
+```bash
+npm install -g @ripeseed/rs-tunnel
+export RS_TUNNEL_API_URL=https://tunnel-api.your-company.com
+rs-tunnel login --email you@company.com
+```
+
+<Info>
+After initial configuration, team members won't need to specify `--domain` for subsequent commands.
+</Info>
+
+## Configuration Directory
+
+The `~/.rs-tunnel/` directory contains:
+
+```
+~/.rs-tunnel/
+├── config.json          # API domain configuration
+├── session.enc          # Encrypted credentials (fallback storage)
+├── session.key          # Encryption key (fallback storage)
+└── bin/
+    └── cloudflared      # Downloaded cloudflared binary
+```
+
+**Directory permissions:** `0700` (owner access only)  
+**File permissions:** `0600` (owner read/write only)
+
+<Warning>
+Do not commit `~/.rs-tunnel/` to version control. It contains sensitive credentials.
+</Warning>
+
+## Examples
+
+### Development Environment
+
+```bash
+# Point to local API during development
+export RS_TUNNEL_API_URL=http://localhost:8080
+rs-tunnel login --email dev@example.com
+```
+
+### Production Environment
+
+```bash
+# Point to production API
+export RS_TUNNEL_API_URL=https://api.tunnel.example.com
+rs-tunnel login --email you@example.com
+```
+
+### Switching Between Environments
+
+```bash
+# Use local API
+RS_TUNNEL_API_URL=http://localhost:8080 rs-tunnel list
+
+# Use production API
+RS_TUNNEL_API_URL=https://api.example.com rs-tunnel list
+```
+
+### Persistent Configuration
+
+```bash
+# Add to ~/.bashrc or ~/.zshrc
+echo 'export RS_TUNNEL_API_URL=https://api.your-company.com' >> ~/.bashrc
+source ~/.bashrc
+
+# Now all commands use your company's API
+rs-tunnel login --email you@company.com
+rs-tunnel up --port 3000
+```
+
+## Verify Configuration
+
+Check which API domain is active:
+
+```bash
+rs-tunnel doctor
+```
+
+**Output shows active configuration:**
+
+```bash
+OS: linux x64 (supported)
+API (https://api.your-company.com): reachable
+Auth session: present (you@company.com)
+cloudflared: found at /home/user/.rs-tunnel/bin/cloudflared (2024.12.0)
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Troubleshooting" icon="wrench" href="/cli/troubleshooting">
+    Solve common configuration issues
+  </Card>
+  <Card title="Creating Tunnels" icon="arrow-up" href="/cli/creating-tunnels">
+    Start using rs-tunnel
+  </Card>
+</CardGroup>

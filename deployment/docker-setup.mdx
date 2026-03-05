@@ -1,0 +1,466 @@
+---
+title: 'Docker Setup'
+description: 'Deploy rs-tunnel using Docker Compose for PostgreSQL and API'
+icon: 'docker'
+---
+
+rs-tunnel provides a Docker Compose configuration for running PostgreSQL and the API in containers.
+
+## Docker Compose Configuration
+
+The repository includes a `docker-compose.yml` file with two services:
+
+1. **postgres**: PostgreSQL 16 database
+2. **api**: rs-tunnel API server
+
+<CodeGroup>
+```yaml docker-compose.yml
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "23432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    depends_on:
+      - postgres
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      PORT: 8080
+      API_BASE_URL: ${API_BASE_URL:-http://localhost:8080}
+      JWT_SECRET: ${JWT_SECRET}
+      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET}
+      SLACK_CLIENT_ID: ${SLACK_CLIENT_ID}
+      SLACK_CLIENT_SECRET: ${SLACK_CLIENT_SECRET}
+      SLACK_REDIRECT_URI: ${SLACK_REDIRECT_URI}
+      ALLOWED_EMAIL_DOMAIN: ${ALLOWED_EMAIL_DOMAIN:-@example.com}
+      ALLOWED_SLACK_TEAM_ID: ${ALLOWED_SLACK_TEAM_ID}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID}
+      CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN}
+      CLOUDFLARE_BASE_DOMAIN: ${CLOUDFLARE_BASE_DOMAIN:-tunnel.example.com}
+      JWT_ACCESS_TTL_MINUTES: 15
+      REFRESH_TTL_DAYS: 30
+      MAX_ACTIVE_TUNNELS: 5
+      HEARTBEAT_INTERVAL_SEC: 20
+      LEASE_TIMEOUT_SEC: 60
+      REAPER_INTERVAL_SEC: 30
+    ports:
+      - ":8080"
+
+volumes:
+  pgdata:
+```
+</CodeGroup>
+
+## Service Configuration
+
+### PostgreSQL Service
+
+<ParamField path="postgres" type="service">
+  PostgreSQL 16 database using the official Alpine-based image.
+  
+  **Key configuration:**
+  - **Image**: `postgres:16-alpine` (lightweight, production-ready)
+  - **Restart policy**: `unless-stopped` (auto-restart on failure)
+  - **Port mapping**: Host `23432` → Container `5432`
+  - **Data persistence**: `pgdata` named volume
+</ParamField>
+
+#### Port Mapping
+
+```yaml
+ports:
+  - "23432:5432"
+```
+
+<Info>
+  The database is exposed on host port **23432** (not the default 5432) to avoid conflicts with existing PostgreSQL installations.
+</Info>
+
+**Connection strings:**
+- **From host machine**: `postgres://postgres:postgres@localhost:23432/rs_tunnel`
+- **From API container**: `postgres://postgres:postgres@postgres:5432/rs_tunnel`
+
+#### Volume Mount
+
+```yaml
+volumes:
+  - pgdata:/var/lib/postgresql/data
+```
+
+Database data persists in the `pgdata` named volume. This ensures data survives container restarts.
+
+<Warning>
+  To completely reset the database:
+  ```bash
+  docker compose down -v  # Removes volumes
+  docker compose up -d postgres
+  ```
+</Warning>
+
+#### Environment Variables
+
+<ParamField path="POSTGRES_DB" type="string" default="rs_tunnel">
+  Database name to create on first startup.
+</ParamField>
+
+<ParamField path="POSTGRES_USER" type="string" default="postgres">
+  PostgreSQL superuser name.
+</ParamField>
+
+<ParamField path="POSTGRES_PASSWORD" type="string" default="postgres">
+  PostgreSQL superuser password.
+  
+  <Warning>
+    Change this in production! Use strong passwords and environment-specific secrets.
+  </Warning>
+</ParamField>
+
+### API Service
+
+<ParamField path="api" type="service">
+  rs-tunnel API server built from `apps/api/Dockerfile`.
+  
+  **Key configuration:**
+  - **Build context**: Repository root (enables monorepo builds)
+  - **Depends on**: `postgres` (waits for database to start)
+  - **Port**: Exposes 8080 internally
+</ParamField>
+
+#### Service Dependencies
+
+```yaml
+depends_on:
+  - postgres
+```
+
+Docker Compose ensures PostgreSQL starts before the API. However, this doesn't guarantee the database is *ready*.
+
+<Note>
+  The API handles database connection retries automatically. If migrations fail due to database not being ready, wait a few seconds and retry.
+</Note>
+
+#### Internal Networking
+
+```yaml
+DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+```
+
+The API connects to PostgreSQL using the **service name** `postgres` as the hostname. Docker Compose creates an internal network where services resolve each other by name.
+
+<Info>
+  From outside Docker (like the CLI during development), use `localhost:23432`.
+</Info>
+
+## Running with Docker Compose
+
+### Development Setup
+
+<Steps>
+  <Step title="Create environment file">
+    Create a `.env` file in the repository root:
+    
+    ```bash
+    cp .env.example .env
+    ```
+    
+    Edit `.env` with your configuration (see [Environment Variables](/deployment/environment-variables)).
+  </Step>
+
+  <Step title="Start PostgreSQL only">
+    For local development, run only the database:
+    
+    ```bash
+    docker compose up -d postgres
+    ```
+    
+    This allows you to run the API directly with `pnpm` for faster iteration.
+  </Step>
+
+  <Step title="Run migrations">
+    ```bash
+    pnpm --filter @ripeseed/api db:migrate
+    ```
+    
+    Use connection string: `postgres://postgres:postgres@localhost:23432/rs_tunnel`
+  </Step>
+
+  <Step title="Start API in development mode">
+    ```bash
+    pnpm --filter @ripeseed/api dev
+    ```
+    
+    API runs with hot-reload on port 8080.
+  </Step>
+</Steps>
+
+### Production Deployment
+
+<Steps>
+  <Step title="Set production environment variables">
+    Create a production `.env` file:
+    
+    ```bash .env.production
+    POSTGRES_DB=rs_tunnel
+    POSTGRES_USER=rs_tunnel_user
+    POSTGRES_PASSWORD=secure-random-password
+    
+    API_BASE_URL=https://api.yourdomain.com
+    DATABASE_URL=postgres://rs_tunnel_user:secure-random-password@postgres:5432/rs_tunnel
+    
+    # ... (all other required variables)
+    ```
+  </Step>
+
+  <Step title="Build and start all services">
+    ```bash
+    docker compose --env-file .env.production up -d --build
+    ```
+    
+    - `--env-file`: Use production environment
+    - `-d`: Run in detached mode
+    - `--build`: Rebuild API image
+  </Step>
+
+  <Step title="Check service status">
+    ```bash
+    docker compose ps
+    ```
+    
+    Both services should show "Up" status.
+  </Step>
+
+  <Step title="View logs">
+    ```bash
+    # All services
+    docker compose logs -f
+    
+    # API only
+    docker compose logs -f api
+    
+    # Postgres only
+    docker compose logs -f postgres
+    ```
+  </Step>
+</Steps>
+
+## Health Checks
+
+The Docker setup doesn't include explicit health checks in `docker-compose.yml`, but you can verify service health:
+
+### PostgreSQL Health
+
+```bash
+docker compose exec postgres pg_isready -U postgres
+```
+
+Expected output:
+```
+/var/run/postgresql:5432 - accepting connections
+```
+
+### API Health
+
+Check if the API is responding:
+
+```bash
+curl http://localhost:8080/health
+```
+
+<Info>
+  The API exposes a health endpoint (if implemented). Alternatively, check the logs for "Server listening on port 8080".
+</Info>
+
+## Volume Management
+
+### Inspect Volume
+
+```bash
+docker volume inspect rs-tunnel_pgdata
+```
+
+### Backup Database
+
+```bash
+# Dump database to file
+docker compose exec postgres pg_dump -U postgres rs_tunnel > backup.sql
+
+# Or use compressed format
+docker compose exec postgres pg_dump -U postgres -Fc rs_tunnel > backup.dump
+```
+
+### Restore Database
+
+```bash
+# From SQL file
+docker compose exec -T postgres psql -U postgres rs_tunnel < backup.sql
+
+# From compressed dump
+docker compose exec -T postgres pg_restore -U postgres -d rs_tunnel < backup.dump
+```
+
+## Common Docker Commands
+
+<CodeGroup>
+```bash Start all services
+docker compose up -d
+```
+
+```bash Stop all services
+docker compose down
+```
+
+```bash Stop and remove volumes
+docker compose down -v
+```
+
+```bash Rebuild and restart
+docker compose up -d --build
+```
+
+```bash View logs
+docker compose logs -f
+```
+
+```bash Execute command in API container
+docker compose exec api sh
+```
+
+```bash Execute command in PostgreSQL container
+docker compose exec postgres psql -U postgres rs_tunnel
+```
+</CodeGroup>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Port 23432 already in use">
+    **Cause:** Another service is using port 23432.
+    
+    **Solution:**
+    1. Change the host port in `docker-compose.yml`:
+       ```yaml
+       ports:
+         - "25432:5432"  # Use different port
+       ```
+    2. Update `DATABASE_URL` to use new port
+    3. Restart services:
+       ```bash
+       docker compose down
+       docker compose up -d
+       ```
+  </Accordion>
+  
+  <Accordion title="API can't connect to database">
+    **Cause:** Database not ready or connection string incorrect.
+    
+    **Solution:**
+    1. Check PostgreSQL is running:
+       ```bash
+       docker compose ps postgres
+       ```
+    2. Verify `DATABASE_URL` uses service name `postgres` (not `localhost`):
+       ```
+       postgres://user:pass@postgres:5432/rs_tunnel
+       ```
+    3. Check PostgreSQL logs:
+       ```bash
+       docker compose logs postgres
+       ```
+  </Accordion>
+  
+  <Accordion title="Build fails: 'Cannot find module @ripeseed/shared'">
+    **Cause:** Build order issue in monorepo.
+    
+    **Solution:**
+    Ensure `@ripeseed/shared` is built before API:
+    ```bash
+    pnpm --filter @ripeseed/shared build
+    docker compose build api
+    ```
+  </Accordion>
+  
+  <Accordion title="Data lost after restart">
+    **Cause:** Volume was removed or not properly mounted.
+    
+    **Solution:**
+    1. Don't use `docker compose down -v` unless you want to delete data
+    2. Verify volume exists:
+       ```bash
+       docker volume ls | grep pgdata
+       ```
+    3. Use regular stop/start:
+       ```bash
+       docker compose stop
+       docker compose start
+       ```
+  </Accordion>
+</AccordionGroup>
+
+## Production Considerations
+
+<Warning>
+  The default `docker-compose.yml` is designed for **local development**. For production:
+</Warning>
+
+1. **Use managed PostgreSQL**: AWS RDS, Google Cloud SQL, or Azure Database for PostgreSQL
+2. **Change default credentials**: Never use `postgres:postgres` in production
+3. **Enable SSL**: Add `?sslmode=require` to `DATABASE_URL`
+4. **Add health checks**: Implement proper health check endpoints
+5. **Use secrets management**: HashiCorp Vault, AWS Secrets Manager, etc.
+6. **Set resource limits**: Add memory/CPU limits to service definitions
+7. **Enable logging**: Use logging drivers for centralized log collection
+8. **Add monitoring**: Prometheus, Grafana, or cloud-native monitoring
+
+### Example Production docker-compose.yml
+
+```yaml docker-compose.production.yml
+services:
+  api:
+    image: your-registry.com/rs-tunnel-api:latest
+    restart: always
+    environment:
+      DATABASE_URL: ${DATABASE_URL}  # Managed DB connection string
+      # ... other vars from secrets manager
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Database Migration" icon="database" href="/deployment/database-migration">
+    Run Drizzle ORM migrations to initialize the schema
+  </Card>
+  <Card title="Environment Variables" icon="gear" href="/deployment/environment-variables">
+    Complete environment variable reference
+  </Card>
+</CardGroup>

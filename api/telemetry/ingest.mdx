@@ -1,0 +1,277 @@
+---
+title: "Ingest Telemetry"
+api: "POST /v1/tunnels/:tunnelId/telemetry"
+description: "Submit telemetry data including metrics snapshots and request events for a tunnel"
+---
+
+## Authentication
+
+Requires a valid access token in the `Authorization` header.
+
+## Path Parameters
+
+<ParamField path="tunnelId" type="string" required>
+  The UUID or slug of the tunnel to submit telemetry for. Must belong to the authenticated user.
+</ParamField>
+
+## Request Body
+
+<ParamField body="region" type="string | null" optional>
+  The region identifier where the telemetry was captured (e.g., "US-EAST", "EU-WEST"). Maximum 16 characters. Will be normalized to uppercase.
+</ParamField>
+
+<ParamField body="metrics" type="object" required>
+  Aggregated metrics snapshot for the tunnel.
+  
+  <Expandable title="Metrics Fields">
+    <ParamField body="ttl" type="integer" required>
+      Total number of connections since tunnel start (non-negative).
+    </ParamField>
+    
+    <ParamField body="opn" type="integer" required>
+      Current number of open/active connections (non-negative).
+    </ParamField>
+    
+    <ParamField body="rt1Ms" type="number | null" required>
+      Response time for the 1st percentile in milliseconds, or null if unavailable.
+    </ParamField>
+    
+    <ParamField body="rt5Ms" type="number | null" required>
+      Response time for the 5th percentile in milliseconds, or null if unavailable.
+    </ParamField>
+    
+    <ParamField body="p50Ms" type="number | null" required>
+      Response time for the 50th percentile (median) in milliseconds, or null if unavailable.
+    </ParamField>
+    
+    <ParamField body="p90Ms" type="number | null" required>
+      Response time for the 90th percentile in milliseconds, or null if unavailable.
+    </ParamField>
+    
+    <ParamField body="requests" type="integer" required>
+      Total number of requests processed (non-negative).
+    </ParamField>
+    
+    <ParamField body="errors" type="integer" required>
+      Total number of errors encountered (non-negative).
+    </ParamField>
+    
+    <ParamField body="bytes" type="integer" required>
+      Total number of bytes transferred (non-negative).
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="requests" type="array" required>
+  Array of individual HTTP/WebSocket request events. Maximum 200 events per request.
+  
+  <Expandable title="Request Event Schema">
+    <ParamField body="startedAtEpochMs" type="integer" required>
+      Unix timestamp in milliseconds when the request started (non-negative).
+    </ParamField>
+    
+    <ParamField body="method" type="string" required>
+      HTTP method (e.g., "GET", "POST"). Maximum 16 characters. Will be normalized to uppercase.
+    </ParamField>
+    
+    <ParamField body="path" type="string" required>
+      Request path (e.g., "/api/users"). Maximum 512 characters. Query strings and fragments are removed during normalization.
+    </ParamField>
+    
+    <ParamField body="statusCode" type="integer" required>
+      HTTP status code between 100 and 599.
+    </ParamField>
+    
+    <ParamField body="durationMs" type="number" required>
+      Request duration in milliseconds (non-negative).
+    </ParamField>
+    
+    <ParamField body="responseBytes" type="integer | null" required>
+      Number of bytes in the response body, or null if unavailable (non-negative when present).
+    </ParamField>
+    
+    <ParamField body="error" type="boolean" required>
+      Whether the request resulted in an error.
+    </ParamField>
+    
+    <ParamField body="protocol" type="string" required>
+      Protocol used: either `"http"` or `"ws"` (WebSocket).
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## Response
+
+<ResponseField name="ok" type="boolean">
+  Always returns `true` on successful ingestion.
+</ResponseField>
+
+## Rate Limiting
+
+This endpoint is rate limited to **1200 requests per minute** per user.
+
+<Note>
+  Telemetry data is downsampled to create historical metrics points approximately every 10 seconds. Request logs are retained for 24 hours, and metrics history is retained for 7 days.
+</Note>
+
+<Warning>
+  The `requests` array is limited to 200 events per call. If you have more events to submit, make multiple requests or implement batching on the client side.
+</Warning>
+
+## Example Request
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.rs-tunnel.example.com/v1/tunnels/550e8400-e29b-41d4-a716-446655440000/telemetry \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "region": "us-east",
+    "metrics": {
+      "ttl": 1523,
+      "opn": 12,
+      "rt1Ms": 5.2,
+      "rt5Ms": 8.7,
+      "p50Ms": 45.3,
+      "p90Ms": 123.8,
+      "requests": 1500,
+      "errors": 23,
+      "bytes": 5242880
+    },
+    "requests": [
+      {
+        "startedAtEpochMs": 1678901234567,
+        "method": "GET",
+        "path": "/api/users",
+        "statusCode": 200,
+        "durationMs": 42.5,
+        "responseBytes": 1024,
+        "error": false,
+        "protocol": "http"
+      },
+      {
+        "startedAtEpochMs": 1678901235123,
+        "method": "POST",
+        "path": "/api/orders",
+        "statusCode": 500,
+        "durationMs": 150.2,
+        "responseBytes": null,
+        "error": true,
+        "protocol": "http"
+      }
+    ]
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch(
+  'https://api.rs-tunnel.example.com/v1/tunnels/550e8400-e29b-41d4-a716-446655440000/telemetry',
+  {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer YOUR_ACCESS_TOKEN',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      region: 'us-east',
+      metrics: {
+        ttl: 1523,
+        opn: 12,
+        rt1Ms: 5.2,
+        rt5Ms: 8.7,
+        p50Ms: 45.3,
+        p90Ms: 123.8,
+        requests: 1500,
+        errors: 23,
+        bytes: 5242880,
+      },
+      requests: [
+        {
+          startedAtEpochMs: 1678901234567,
+          method: 'GET',
+          path: '/api/users',
+          statusCode: 200,
+          durationMs: 42.5,
+          responseBytes: 1024,
+          error: false,
+          protocol: 'http',
+        },
+      ],
+    }),
+  }
+);
+
+const data = await response.json();
+console.log(data.ok); // true
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    'https://api.rs-tunnel.example.com/v1/tunnels/550e8400-e29b-41d4-a716-446655440000/telemetry',
+    headers={
+        'Authorization': 'Bearer YOUR_ACCESS_TOKEN',
+        'Content-Type': 'application/json',
+    },
+    json={
+        'region': 'us-east',
+        'metrics': {
+            'ttl': 1523,
+            'opn': 12,
+            'rt1Ms': 5.2,
+            'rt5Ms': 8.7,
+            'p50Ms': 45.3,
+            'p90Ms': 123.8,
+            'requests': 1500,
+            'errors': 23,
+            'bytes': 5242880,
+        },
+        'requests': [
+            {
+                'startedAtEpochMs': 1678901234567,
+                'method': 'GET',
+                'path': '/api/users',
+                'statusCode': 200,
+                'durationMs': 42.5,
+                'responseBytes': 1024,
+                'error': False,
+                'protocol': 'http',
+            },
+        ],
+    },
+)
+
+data = response.json()
+print(data['ok'])  # True
+```
+</CodeGroup>
+
+## Example Response
+
+```json
+{
+  "ok": true
+}
+```
+
+## Error Responses
+
+<ResponseField name="code" type="string">
+  Error code identifier.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable error message.
+</ResponseField>
+
+<ResponseField name="details" type="unknown" optional>
+  Additional error details, if available.
+</ResponseField>
+
+### Common Errors
+
+- **400 INVALID_TUNNEL_ID**: Tunnel identifier is missing or malformed
+- **400 INVALID_INPUT**: Request body failed validation (check details for specifics)
+- **404 TUNNEL_NOT_FOUND**: The tunnel does not exist or does not belong to the authenticated user
+- **429 RATE_LIMIT_EXCEEDED**: Too many requests (limit: 1200/minute)

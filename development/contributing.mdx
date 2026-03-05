@@ -1,0 +1,607 @@
+---
+title: Contributing
+description: Guidelines for contributing to rs-tunnel
+icon: code-pull-request
+---
+
+Thank you for your interest in contributing to rs-tunnel! This guide will help you get started.
+
+## Getting Started
+
+Before contributing, make sure you have:
+
+1. Read the [Local Setup](/development/local-setup) guide
+2. Familiarized yourself with the [Monorepo Structure](/development/monorepo-structure)
+3. Reviewed the [Testing](/development/testing) documentation
+
+## Development Workflow
+
+<Steps>
+  <Step title="Fork and clone">
+    Fork the repository on GitHub and clone your fork:
+    
+    ```bash
+    git clone https://github.com/YOUR_USERNAME/rs-tunnel.git
+    cd rs-tunnel
+    ```
+  </Step>
+  
+  <Step title="Install dependencies">
+    ```bash
+    pnpm install
+    ```
+  </Step>
+  
+  <Step title="Create a branch">
+    Create a descriptive branch for your work:
+    
+    ```bash
+    git checkout -b feature/your-feature-name
+    # or
+    git checkout -b fix/issue-description
+    ```
+  </Step>
+  
+  <Step title="Make your changes">
+    Write code, add tests, and update documentation as needed.
+  </Step>
+  
+  <Step title="Run quality checks">
+    Before committing, ensure all checks pass:
+    
+    ```bash
+    pnpm lint
+    pnpm typecheck
+    pnpm test
+    pnpm build
+    ```
+    
+    <Warning>
+      All four commands must pass. These same checks run in CI and will block merging if they fail.
+    </Warning>
+  </Step>
+  
+  <Step title="Commit your changes">
+    Write clear, concise commit messages:
+    
+    ```bash
+    git add .
+    git commit -m "feat: add support for custom domain validation"
+    ```
+  </Step>
+  
+  <Step title="Push and create PR">
+    ```bash
+    git push origin feature/your-feature-name
+    ```
+    
+    Then open a Pull Request on GitHub.
+  </Step>
+</Steps>
+
+## Quality Gates
+
+All contributions must pass these quality gates:
+
+<CardGroup cols={2}>
+  <Card title="Lint" icon="broom">
+    **ESLint** checks code style and catches common mistakes.
+    
+    ```bash
+    pnpm lint
+    ```
+    
+    Fix auto-fixable issues:
+    ```bash
+    pnpm lint --fix
+    ```
+  </Card>
+  
+  <Card title="Typecheck" icon="check">
+    **TypeScript** ensures type safety across the codebase.
+    
+    ```bash
+    pnpm typecheck
+    ```
+    
+    Must pass with zero errors.
+  </Card>
+  
+  <Card title="Test" icon="flask">
+    **Vitest** runs unit and integration tests.
+    
+    ```bash
+    pnpm test
+    ```
+    
+    Add tests for new features and bug fixes.
+  </Card>
+  
+  <Card title="Build" icon="hammer">
+    **TypeScript Compiler** ensures the project builds successfully.
+    
+    ```bash
+    pnpm build
+    ```
+    
+    Verifies all packages compile without errors.
+  </Card>
+</CardGroup>
+
+## Project Rules
+
+### TypeScript
+
+<Tabs>
+  <Tab title="Strict Mode">
+    The project uses TypeScript strict mode. Key requirements:
+    
+    - No implicit `any` types
+    - Strict null checks enabled
+    - All function parameters and return types should be typed
+    - Use `unknown` instead of `any` when type is truly unknown
+    
+    ```typescript
+    // ❌ Avoid
+    function process(data: any) {
+      return data.value;
+    }
+    
+    // ✅ Prefer
+    function process(data: { value: string }): string {
+      return data.value;
+    }
+    ```
+  </Tab>
+  
+  <Tab title="ESM Imports">
+    The project uses ESM (ECMAScript Modules) exclusively:
+    
+    - Use `.js` extension in imports (even for `.ts` files)
+    - No CommonJS `require()`
+    - No default exports (use named exports)
+    
+    ```typescript
+    // ✅ Correct
+    import { validateRequestedSlug } from '../../src/utils/slug.js';
+    
+    // ❌ Wrong
+    import { validateRequestedSlug } from '../../src/utils/slug';
+    const utils = require('./utils');
+    ```
+  </Tab>
+  
+  <Tab title="Shared Contracts">
+    API and CLI payload contracts must live in `@ripeseed/shared`:
+    
+    ```typescript
+    // packages/shared/src/contracts.ts
+    import { z } from 'zod';
+    
+    export const tunnelCreateRequestSchema = z.object({
+      slug: z.string().min(1).max(63),
+      requestedPort: z.number().int().min(1).max(65535),
+    });
+    
+    export type TunnelCreateRequest = z.infer<typeof tunnelCreateRequestSchema>;
+    ```
+    
+    Both API and CLI import from this shared package.
+  </Tab>
+</Tabs>
+
+### Security
+
+<Warning>
+  **Never commit secrets!** Provider credentials must stay in the API runtime only.
+</Warning>
+
+<CardGroup cols={2}>
+  <Card title="API-Only Secrets" icon="key">
+    These secrets belong ONLY in API runtime:
+    
+    - `CLOUDFLARE_API_TOKEN`
+    - `SLACK_CLIENT_SECRET`
+    - `JWT_SECRET`
+    - `REFRESH_TOKEN_SECRET`
+    
+    CLI receives short-lived tokens from API, never provider credentials.
+  </Card>
+  
+  <Card title="No Logging" icon="eye-slash">
+    Never log sensitive data:
+    
+    - Secrets or API tokens
+    - JWTs or refresh tokens
+    - User passwords
+    - Full Cloudflare API responses
+    
+    Use `[REDACTED]` in logs when debugging auth flows.
+  </Card>
+  
+  <Card title="Least Privilege" icon="shield-halved">
+    Cloudflare API token should have minimal scopes:
+    
+    - Tunnel: Read and Write
+    - DNS: Read and Write
+    - Zone: Read only
+    
+    No account-level admin permissions.
+  </Card>
+  
+  <Card title="Token Expiry" icon="clock">
+    Respect token lifetimes:
+    
+    - Access tokens: 15 minutes (configurable)
+    - Refresh tokens: 30 days (configurable)
+    - Tunnel run tokens: Tied to tunnel lifecycle
+    
+    Never extend lifetimes without security review.
+  </Card>
+</CardGroup>
+
+## Pull Request Checklist
+
+Before opening a PR, ensure:
+
+- [ ] All quality gates pass (`lint`, `typecheck`, `test`, `build`)
+- [ ] Tests added/updated for behavioral changes
+- [ ] Documentation updated if needed:
+  - [ ] `README.md` for setup/command changes
+  - [ ] `.env.example` for new environment variables
+  - [ ] Inline code comments for complex logic
+- [ ] No secret values in committed files
+- [ ] Commit messages are clear and descriptive
+- [ ] PR description explains the "why" behind changes
+- [ ] Breaking changes are clearly documented
+
+### PR Template
+
+When opening a PR, include:
+
+```markdown
+## Description
+Brief description of what this PR does and why.
+
+## Changes
+- Bullet list of key changes
+- Include both code and configuration changes
+
+## Testing
+How to test these changes:
+1. Step-by-step testing instructions
+2. Expected behavior
+
+## Breaking Changes
+- List any breaking changes
+- Include migration guide if applicable
+
+## Related Issues
+Fixes #123
+```
+
+## Code Style Conventions
+
+<Tabs>
+  <Tab title="Naming">
+    ```typescript
+    // Functions: camelCase, descriptive verbs
+    function validateRequestedSlug(slug: string): string { }
+    function createTunnel(params: TunnelParams): Promise<Tunnel> { }
+    
+    // Variables: camelCase, descriptive nouns
+    const maxActiveTunnels = 5;
+    const databaseUrl = process.env.DATABASE_URL;
+    
+    // Types/Interfaces: PascalCase
+    interface TunnelCreateRequest { }
+    type TunnelStatus = 'active' | 'stopping' | 'stopped';
+    
+    // Constants: UPPER_SNAKE_CASE
+    const MAX_SLUG_LENGTH = 63;
+    const DEFAULT_HEARTBEAT_INTERVAL = 20;
+    ```
+  </Tab>
+  
+  <Tab title="Comments">
+    ```typescript
+    // ✅ Good: Explain WHY, not WHAT
+    // Cloudflare requires lowercase DNS labels
+    const normalizedSlug = slug.toLowerCase();
+    
+    // ✅ Good: Document non-obvious behavior
+    // Heartbeat must arrive within LEASE_TIMEOUT_SEC or tunnel is reaped
+    await sendHeartbeat();
+    
+    // ❌ Avoid: Obvious comments
+    // Set the port to 8080
+    const port = 8080;
+    
+    // ❌ Avoid: Commented-out code
+    // const oldImplementation = () => { ... };
+    ```
+    
+    <Note>
+      Keep comments concise and update them when code changes.
+    </Note>
+  </Tab>
+  
+  <Tab title="Error Handling">
+    ```typescript
+    // ✅ Use descriptive error messages
+    if (!slug.match(/^[a-z0-9-]+$/)) {
+      throw new Error(
+        `Invalid slug "${slug}". ` +
+        'Only lowercase letters, numbers, and hyphens are allowed.'
+      );
+    }
+    
+    // ✅ Catch and handle specific errors
+    try {
+      await createCloudfareTunnel(slug);
+    } catch (error) {
+      if (error.statusCode === 409) {
+        throw new Error(`Tunnel "${slug}" already exists`);
+      }
+      throw error;
+    }
+    
+    // ❌ Avoid swallowing errors
+    try {
+      await riskyOperation();
+    } catch {
+      // Silent failure - debugging nightmare!
+    }
+    ```
+  </Tab>
+  
+  <Tab title="Async/Await">
+    ```typescript
+    // ✅ Use async/await for clarity
+    async function createTunnel(slug: string): Promise<Tunnel> {
+      const tunnel = await cloudflare.createTunnel(slug);
+      const dns = await cloudflare.createDnsRecord(slug);
+      return { tunnel, dns };
+    }
+    
+    // ✅ Handle errors properly
+    async function stopTunnel(id: string): Promise<void> {
+      try {
+        await cloudflare.deleteTunnel(id);
+      } catch (error) {
+        logger.error('Failed to delete tunnel', { id, error });
+        throw error;
+      }
+    }
+    
+    // ❌ Don't mix promises and callbacks
+    function badExample(slug: string) {
+      return new Promise((resolve, reject) => {
+        createTunnel(slug).then(resolve).catch(reject);
+      });
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Release Process
+
+<Warning>
+  **For Maintainers Only:** The release process is automated and requires admin access.
+</Warning>
+
+### Tag-Driven Releases
+
+Releases are triggered by pushing version tags:
+
+```bash
+# Update version in package.json files
+pnpm --filter @ripeseed/shared version patch
+pnpm --filter @ripeseed/rs-tunnel version patch
+
+# Commit version bumps
+git add .
+git commit -m "chore: bump version to 0.1.3"
+
+# Create and push tag
+git tag v0.1.3
+git push origin main --tags
+```
+
+### Release Workflow
+
+The `.github/workflows/release.yml` workflow:
+
+```yaml .github/workflows/release.yml
+name: Release Packages
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+jobs:
+  publish-packages:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          registry-url: https://registry.npmjs.org/
+          cache: pnpm
+      - run: pnpm install
+      - run: pnpm --filter @ripeseed/shared build
+      - run: pnpm --filter @ripeseed/shared publish --no-git-checks --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: pnpm --filter @ripeseed/rs-tunnel build
+      - run: pnpm --filter @ripeseed/rs-tunnel publish --no-git-checks --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+```
+
+<Info>
+  **Publish Order:** `@ripeseed/shared` must publish before `@ripeseed/rs-tunnel` because the CLI depends on the shared package.
+</Info>
+
+### Required GitHub Secret
+
+The release workflow requires a GitHub Actions secret:
+
+- **`NPM_TOKEN`**: npm access token with publish rights for `@ripeseed` scope
+
+To create an npm token:
+
+1. Log in to [npmjs.com](https://www.npmjs.com/)
+2. Go to Access Tokens → Generate New Token
+3. Select "Automation" type
+4. Add publish scope for `@ripeseed`
+5. Add token to GitHub repository secrets as `NPM_TOKEN`
+
+### Post-Release
+
+After packages publish:
+
+```bash
+# Users can install the new version
+npm install -g @ripeseed/rs-tunnel@latest
+
+# Verify installation
+rs-tunnel --version
+```
+
+## Non-Negotiable Product Constraints
+
+When contributing, respect these core product rules:
+
+<AccordionGroup>
+  <Accordion title="Email Domain Enforcement">
+    Only emails ending in `ALLOWED_EMAIL_DOMAIN` are allowed.
+    
+    ```typescript
+    // API must validate email domain
+    if (!email.endsWith(process.env.ALLOWED_EMAIL_DOMAIN)) {
+      throw new Error('Unauthorized email domain');
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Slack Workspace Check">
+    Slack workspace must match `ALLOWED_SLACK_TEAM_ID`.
+    
+    ```typescript
+    // API must verify Slack team ID during OAuth
+    if (slackTeamId !== process.env.ALLOWED_SLACK_TEAM_ID) {
+      throw new Error('Unauthorized Slack workspace');
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Single-Label Slugs Only">
+    No nested domains allowed. Slugs must be single-label DNS labels.
+    
+    ```typescript
+    // ✅ Valid
+    validateRequestedSlug('my-app');      // OK
+    validateRequestedSlug('demo-123');     // OK
+    
+    // ❌ Invalid
+    validateRequestedSlug('my.app');       // Nested domain - reject
+    validateRequestedSlug('sub.demo.app'); // Multiple dots - reject
+    ```
+  </Accordion>
+  
+  <Accordion title="Tunnel Quota">
+    Maximum 5 active tunnels per user (server-side enforcement).
+    
+    ```typescript
+    // API must enforce quota before creating tunnel
+    const activeCount = await db.countActiveTunnels(userId);
+    if (activeCount >= MAX_ACTIVE_TUNNELS) {
+      throw new Error('Maximum active tunnels reached');
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="DNS Cleanup on Stop">
+    DNS records must be deleted when tunnel stops.
+    
+    ```typescript
+    // On tunnel stop, cleanup MUST include DNS
+    async function stopTunnel(tunnelId: string) {
+      await cloudflare.deleteDnsRecord(tunnelId);
+      await cloudflare.deleteTunnel(tunnelId);
+      await db.markTunnelStopped(tunnelId);
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Stale Lease Cleanup">
+    If client dies, cleanup worker must remove tunnel + DNS.
+    
+    ```typescript
+    // Reaper runs periodically and cleans stale leases
+    const staleLeases = await db.findStaleTunnels(
+      Date.now() - LEASE_TIMEOUT_SEC * 1000
+    );
+    
+    for (const tunnel of staleLeases) {
+      await cleanupTunnel(tunnel.id);
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="No Provider Credentials in CLI">
+    CLI must never hold Cloudflare API credentials.
+    
+    ```typescript
+    // ✅ CLI receives tunnel-specific token from API
+    const { tunnelToken } = await api.createTunnel({ slug, port });
+    await runCloudflared(tunnelToken);
+    
+    // ❌ CLI should never have CLOUDFLARE_API_TOKEN
+    const cloudflare = new CloudflareClient(process.env.CLOUDFLARE_API_TOKEN);
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Getting Help
+
+If you need help:
+
+- **Questions:** Open a [GitHub Discussion](https://github.com/RipeSeed/rs-tunnel/discussions)
+- **Bugs:** Open a [GitHub Issue](https://github.com/RipeSeed/rs-tunnel/issues)
+- **Security:** See [SECURITY.md](https://github.com/RipeSeed/rs-tunnel/blob/main/SECURITY.md)
+
+<Info>
+  For security vulnerabilities, do NOT open public issues. Follow the responsible disclosure process in SECURITY.md.
+</Info>
+
+## Code of Conduct
+
+This project follows the [Contributor Covenant Code of Conduct](https://github.com/RipeSeed/rs-tunnel/blob/main/CODE_OF_CONDUCT.md). Be respectful and professional in all interactions.
+
+## License
+
+By contributing, you agree that your contributions will be licensed under the [MIT License](https://github.com/RipeSeed/rs-tunnel/blob/main/LICENSE).
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Local Setup" icon="laptop-code" href="/development/local-setup">
+    Set up your development environment
+  </Card>
+  <Card title="Testing" icon="flask" href="/development/testing">
+    Learn about testing practices
+  </Card>
+  <Card title="Monorepo Structure" icon="folder-tree" href="/development/monorepo-structure">
+    Understand the codebase organization
+  </Card>
+  <Card title="Architecture" icon="diagram-project" href="/architecture">
+    Learn about system architecture
+  </Card>
+</CardGroup>

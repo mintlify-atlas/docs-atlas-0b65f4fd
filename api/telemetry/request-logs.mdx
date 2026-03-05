@@ -1,0 +1,212 @@
+---
+title: "Get Request Logs"
+api: "GET /v1/tunnels/:tunnelId/requests"
+description: "Retrieve HTTP/WebSocket request logs for a tunnel"
+---
+
+## Authentication
+
+Requires a valid access token in the `Authorization` header.
+
+## Path Parameters
+
+<ParamField path="tunnelId" type="string" required>
+  The UUID of the tunnel to retrieve request logs for. Must belong to the authenticated user.
+</ParamField>
+
+## Query Parameters
+
+<ParamField query="after" type="string" optional>
+  ISO 8601 timestamp to retrieve logs after this time (exclusive). Defaults to returning the most recent logs if not specified.
+</ParamField>
+
+<ParamField query="limit" type="integer" optional>
+  Maximum number of logs to return. Must be between 1 and 500. Defaults to 200.
+</ParamField>
+
+## Response
+
+Returns an array of request log entries ordered by ingestion time (most recent first).
+
+<ResponseField name="ingestedAt" type="string">
+  ISO 8601 timestamp when the log entry was ingested by the API.
+</ResponseField>
+
+<ResponseField name="startedAt" type="string">
+  ISO 8601 timestamp when the request started.
+</ResponseField>
+
+<ResponseField name="method" type="string">
+  HTTP method (e.g., "GET", "POST", "PUT").
+</ResponseField>
+
+<ResponseField name="path" type="string">
+  Request path (e.g., "/api/users").
+</ResponseField>
+
+<ResponseField name="statusCode" type="integer">
+  HTTP status code (e.g., 200, 404, 500).
+</ResponseField>
+
+<ResponseField name="durationMs" type="number">
+  Request duration in milliseconds.
+</ResponseField>
+
+<ResponseField name="responseBytes" type="integer | null">
+  Number of bytes in the response body, or null if unavailable.
+</ResponseField>
+
+<ResponseField name="error" type="boolean">
+  Whether the request resulted in an error.
+</ResponseField>
+
+<ResponseField name="protocol" type="string">
+  Protocol used: either `"http"` or `"ws"` (WebSocket).
+</ResponseField>
+
+<Note>
+  Request logs are retained for **24 hours**. Logs older than 24 hours are automatically pruned.
+</Note>
+
+<Note>
+  Use the `after` parameter to paginate through logs by passing the `ingestedAt` timestamp of the last log from the previous response.
+</Note>
+
+## Example Request
+
+<CodeGroup>
+```bash cURL
+curl -X GET "https://api.rs-tunnel.example.com/v1/tunnels/550e8400-e29b-41d4-a716-446655440000/requests?limit=100" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+```
+
+```bash cURL (with pagination)
+curl -X GET "https://api.rs-tunnel.example.com/v1/tunnels/550e8400-e29b-41d4-a716-446655440000/requests?after=2024-03-15T10:32:45.123Z&limit=100" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+```
+
+```javascript JavaScript
+const tunnelId = '550e8400-e29b-41d4-a716-446655440000';
+const url = new URL(
+  `https://api.rs-tunnel.example.com/v1/tunnels/${tunnelId}/requests`
+);
+url.searchParams.set('limit', '100');
+
+const response = await fetch(url, {
+  headers: {
+    'Authorization': 'Bearer YOUR_ACCESS_TOKEN',
+  },
+});
+
+const logs = await response.json();
+console.log(logs);
+
+// Pagination example
+if (logs.length > 0) {
+  const lastLog = logs[logs.length - 1];
+  url.searchParams.set('after', lastLog.ingestedAt);
+  
+  const nextResponse = await fetch(url, {
+    headers: {
+      'Authorization': 'Bearer YOUR_ACCESS_TOKEN',
+    },
+  });
+  
+  const nextLogs = await nextResponse.json();
+  console.log(nextLogs);
+}
+```
+
+```python Python
+import requests
+
+tunnel_id = '550e8400-e29b-41d4-a716-446655440000'
+params = {'limit': 100}
+
+response = requests.get(
+    f'https://api.rs-tunnel.example.com/v1/tunnels/{tunnel_id}/requests',
+    headers={
+        'Authorization': 'Bearer YOUR_ACCESS_TOKEN',
+    },
+    params=params,
+)
+
+logs = response.json()
+print(logs)
+
+# Pagination example
+if logs:
+    last_log = logs[-1]
+    params['after'] = last_log['ingestedAt']
+    
+    next_response = requests.get(
+        f'https://api.rs-tunnel.example.com/v1/tunnels/{tunnel_id}/requests',
+        headers={'Authorization': 'Bearer YOUR_ACCESS_TOKEN'},
+        params=params,
+    )
+    
+    next_logs = next_response.json()
+    print(next_logs)
+```
+</CodeGroup>
+
+## Example Response
+
+```json
+[
+  {
+    "ingestedAt": "2024-03-15T10:32:45.123Z",
+    "startedAt": "2024-03-15T10:32:44.890Z",
+    "method": "GET",
+    "path": "/api/users",
+    "statusCode": 200,
+    "durationMs": 42.5,
+    "responseBytes": 1024,
+    "error": false,
+    "protocol": "http"
+  },
+  {
+    "ingestedAt": "2024-03-15T10:32:45.100Z",
+    "startedAt": "2024-03-15T10:32:44.850Z",
+    "method": "POST",
+    "path": "/api/orders",
+    "statusCode": 500,
+    "durationMs": 150.2,
+    "responseBytes": null,
+    "error": true,
+    "protocol": "http"
+  },
+  {
+    "ingestedAt": "2024-03-15T10:32:44.980Z",
+    "startedAt": "2024-03-15T10:32:44.700Z",
+    "method": "GET",
+    "path": "/ws",
+    "statusCode": 101,
+    "durationMs": 1250.8,
+    "responseBytes": 8192,
+    "error": false,
+    "protocol": "ws"
+  }
+]
+```
+
+## Error Responses
+
+<ResponseField name="code" type="string">
+  Error code identifier.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable error message.
+</ResponseField>
+
+<ResponseField name="details" type="unknown" optional>
+  Additional error details, if available.
+</ResponseField>
+
+### Common Errors
+
+- **400 INVALID_TUNNEL_ID**: Tunnel identifier is missing or malformed
+- **400 INVALID_INPUT**: Invalid `after` timestamp format
+- **404 TUNNEL_NOT_FOUND**: The tunnel does not exist or does not belong to the authenticated user
+- **401 UNAUTHORIZED**: Missing or invalid access token
